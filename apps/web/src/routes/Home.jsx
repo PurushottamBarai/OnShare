@@ -175,10 +175,10 @@ export default function Home() {
                 1
               </div>
               <h3 className="text-lg font-semibold text-text-primary">
-                {t('landing.step1Title', 'Choose Files & Generate Code')}
+                {t('landing.step1Title', 'Generate a Receive Code')}
               </h3>
               <p className="text-sm text-text-secondary leading-relaxed">
-                {t('landing.step1Desc', 'Select your files or paste text into OnShare. A secure, short-lived 6-digit access code is generated instantly to initiate peer discovery.')}
+                {t('landing.step1Desc', 'On the receiving device, open the Receive tab. A secure, short-lived 6-digit access code is generated instantly for the sender.')}
               </p>
             </div>
 
@@ -187,10 +187,10 @@ export default function Home() {
                 2
               </div>
               <h3 className="text-lg font-semibold text-text-primary">
-                {t('landing.step2Title', 'Direct P2P Handshake')}
+                {t('landing.step2Title', 'Sender Enters the Code')}
               </h3>
               <p className="text-sm text-text-secondary leading-relaxed">
-                {t('landing.step2Desc', 'The receiver enters the 6-digit code on their device. A lightweight WebSocket signal brokers an encrypted WebRTC connection directly between both browsers.')}
+                {t('landing.step2Desc', 'On the sending device, select files or paste text, then enter the 6-digit code. A lightweight WebSocket signal brokers an encrypted WebRTC connection directly between both browsers.')}
               </p>
             </div>
 
