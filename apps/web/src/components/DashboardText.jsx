@@ -261,6 +261,7 @@ const DashboardText = forwardRef((props, ref) => {
               type="button"
               role="switch"
               aria-checked={isBroadcast}
+              aria-label={t('dashboard.broadcastMode')}
               onClick={() => {
                 setIsBroadcast(prev => !prev);
                 setBroadcastCode(null);
@@ -294,6 +295,7 @@ const DashboardText = forwardRef((props, ref) => {
             type="button"
             onClick={handleCopyAll}
             title={copiedText ? "Copied" : "Copy All"}
+            aria-label={t('common.copy')}
             className={`flex items-center gap-1 transition-colors cursor-pointer text-xs font-semibold ${
               copiedText
                 ? 'text-status-success'
@@ -313,7 +315,7 @@ const DashboardText = forwardRef((props, ref) => {
               </svg>
             )}
           </button>
-          <button onClick={handleDownloadTxt} title="Download .txt" className="text-text-secondary hover:text-accent-primary transition-colors cursor-pointer">
+          <button type="button" onClick={handleDownloadTxt} title="Download .txt" aria-label={t('dashboard.saveAsTxt')} className="text-text-secondary hover:text-accent-primary transition-colors cursor-pointer">
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
           </button>
         </div>
@@ -325,6 +327,7 @@ const DashboardText = forwardRef((props, ref) => {
           value={text}
           disabled={!canEdit && mode === 'receiver'}
           onChange={handleTextChange}
+          aria-label={t('dashboard.typeOrPasteText')}
           placeholder={mode === 'receiver' && !canEdit ? t('dashboard.waitingForSender') : t('dashboard.typeOrPasteText')}
           className="w-full flex-1 min-h-[200px] max-h-[500px] p-4 bg-transparent text-text-primary font-mono text-sm leading-relaxed resize-none focus:outline-none"
         />
@@ -353,6 +356,7 @@ const DashboardText = forwardRef((props, ref) => {
           <button 
             type="button" 
             onClick={() => setTextLimitWarning(false)}
+            aria-label={t('a11y.dismiss')}
             className="text-text-secondary hover:text-text-primary ml-2 font-bold text-sm leading-none cursor-pointer"
           >
             ✕
@@ -431,11 +435,15 @@ const DashboardText = forwardRef((props, ref) => {
                   value={codeEntry}
                   onChange={(e) => setCodeEntry(e.target.value.replace(/\D/g, ''))}
                   placeholder={t('dashboard.receiverCode')}
+                  aria-label={t('dashboard.receiverCode')}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
                   disabled={lockoutSeconds > 0}
                   className="flex-1 px-4 py-2.5 rounded-l bg-bg-elevated border border-r-0 border-border-subtle focus:border-accent-primary text-text-primary font-mono text-sm tracking-widest placeholder:tracking-normal placeholder:font-sans focus:outline-none"
                 />
                 <button
                   type="submit"
+                  aria-label={t('nav.send')}
                   disabled={codeEntry.length !== 6 || lockoutSeconds > 0}
                   className="px-4 py-2.5 rounded-r border border-l-0 border-accent-primary bg-accent-primary hover:bg-accent-hover disabled:opacity-50 text-bg-base flex items-center justify-center transition-colors cursor-pointer"
                 >

@@ -97,6 +97,7 @@ export default function Home() {
             <Link 
               to="/send"
               onClick={scrollToTop}
+              aria-current={activeTab === 'send' ? 'page' : undefined}
               className={`px-6 py-2.5 transition-all duration-300 cursor-pointer ${activeTab === 'send' ? 'bg-accent-primary text-bg-base font-semibold shadow-md scale-105 rounded-xl' : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated/40'}`}
             >
               {t('nav.send')}
@@ -104,6 +105,7 @@ export default function Home() {
             <Link 
               to="/receive"
               onClick={scrollToTop}
+              aria-current={activeTab === 'receive' ? 'page' : undefined}
               className={`px-6 py-2.5 transition-all duration-300 cursor-pointer ${activeTab === 'receive' ? 'bg-accent-primary text-bg-base font-semibold shadow-md scale-105 rounded-xl' : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated/40'}`}
             >
               {t('nav.receive')}
@@ -111,6 +113,7 @@ export default function Home() {
             <Link 
               to="/text"
               onClick={scrollToTop}
+              aria-current={activeTab === 'text' ? 'page' : undefined}
               className={`px-6 py-2.5 transition-all duration-300 cursor-pointer ${activeTab === 'text' ? 'bg-accent-primary text-bg-base font-semibold shadow-md scale-105 rounded-xl' : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated/40'}`}
             >
               {t('nav.textLive')}

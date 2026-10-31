@@ -324,12 +324,16 @@ export default function DashboardReceive({ onTextSessionActive }) {
       {(receiverState === 'WAITING' || receiverState === 'CONNECTING') && (
         <div className="space-y-3">
           <div className="w-full py-4 px-4 rounded-xl border border-border-subtle bg-bg-surface flex flex-col items-center justify-center shadow-sm">
-            <span className="text-[11px] font-semibold text-text-secondary uppercase tracking-wider mb-2.5">
+            <label
+              htmlFor="receive-join-code"
+              className="text-[11px] font-semibold text-text-secondary uppercase tracking-wider mb-2.5"
+            >
               {t('dashboard.enterSenderCode', 'Enter code from sender')}
-            </span>
+            </label>
             <form onSubmit={handleJoinBroadcast} className="flex flex-col items-center w-full max-w-xs">
               <div className="flex w-full">
                 <input
+                  id="receive-join-code"
                   type="text"
                   maxLength={8}
                   value={joinCode}
@@ -341,6 +345,8 @@ export default function DashboardReceive({ onTextSessionActive }) {
                     setJoinError(null);
                   }}
                   placeholder="Enter the code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
                   disabled={isJoining}
                   className="flex-1 px-4 py-2.5 rounded-l bg-bg-elevated border border-r-0 border-border-subtle focus:border-accent-primary text-text-primary font-mono text-sm tracking-widest placeholder:tracking-normal placeholder:font-sans focus:outline-none text-center"
                 />
@@ -512,9 +518,16 @@ export default function DashboardReceive({ onTextSessionActive }) {
           <div className="w-full p-4 rounded-lg bg-bg-surface border border-border-subtle shadow-sm space-y-3">
             <div className="flex justify-between items-center text-sm">
               <span className="font-semibold text-text-primary">Receiving files...</span>
-              <span className="font-mono text-accent-primary">{transferProgress.percent}%</span>
+              <span className="font-mono text-accent-primary" aria-live="polite">{transferProgress.percent}%</span>
             </div>
-            <div className="w-full h-1.5 rounded-full bg-bg-elevated overflow-hidden">
+            <div
+              className="w-full h-1.5 rounded-full bg-bg-elevated overflow-hidden"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(transferProgress.percent)}
+              aria-label={t('a11y.transferProgress')}
+            >
               <div className="h-full bg-accent-primary transition-all duration-150" style={{ width: `${Math.min(100, transferProgress.percent)}%` }} />
             </div>
             <div className="flex justify-between text-xs text-text-secondary">

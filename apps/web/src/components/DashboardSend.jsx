@@ -370,6 +370,7 @@ export default function DashboardSend() {
             type="button"
             role="switch"
             aria-checked={isBroadcast}
+            aria-label={t('dashboard.broadcastMode')}
             onClick={() => {
               setIsBroadcast(prev => !prev);
               setBroadcastCode(null);
@@ -401,6 +402,7 @@ export default function DashboardSend() {
           <button 
             type="button" 
             onClick={() => setFileError(null)}
+            aria-label={t('a11y.dismiss')}
             className="text-text-secondary hover:text-text-primary ml-2 font-bold text-sm leading-none cursor-pointer"
           >
             ✕
@@ -408,16 +410,24 @@ export default function DashboardSend() {
         </div>
       )}
 
+      <input ref={fileInputRef} type="file" multiple onChange={handleFileSelect} className="hidden" />
       <div
+        role="button"
+        tabIndex={0}
+        aria-label={t('dashboard.addFiles')}
         onClick={() => fileInputRef.current?.click()}
-        className={`w-full ${files.length > 0 ? 'h-16' : 'h-48'} rounded-xl border-2 flex flex-col items-center justify-center transition-all duration-300 cursor-pointer relative z-20 ${
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            fileInputRef.current?.click();
+          }
+        }}
+        className={`w-full ${files.length > 0 ? 'h-16' : 'h-48'} rounded-xl border-2 flex flex-col items-center justify-center transition-all duration-300 cursor-pointer relative z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary ${
           isDragging 
             ? 'border-solid border-accent-primary bg-accent-primary/10 scale-[1.02] shadow-[0_0_30px_rgba(245,158,11,0.2)]' 
             : 'border-dashed border-border-subtle hover:border-accent-primary bg-bg-surface shadow-sm'
         }`}
       >
-        <input ref={fileInputRef} type="file" multiple onChange={handleFileSelect} className="hidden" />
-        
         {files.length === 0 ? (
           <>
             <div className={`w-10 h-10 rounded-full flex items-center justify-center mb-3 transition-colors duration-300 ${isDragging ? 'bg-accent-primary text-bg-base shadow-[0_0_15px_rgba(245,158,11,0.5)]' : 'bg-bg-elevated text-text-secondary'}`}>
@@ -476,7 +486,12 @@ export default function DashboardSend() {
                   <span className="truncate text-text-primary">{file.name}</span>
                   <span className="text-xs text-text-secondary whitespace-nowrap ml-2">{formatBytes(file.size)}</span>
                 </div>
-                <button onClick={(e) => { e.stopPropagation(); removeFile(idx); }} className="text-status-error hover:text-status-error/80 px-1">
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); removeFile(idx); }}
+                  aria-label={t('a11y.removeFile', { name: file.name })}
+                  className="text-status-error hover:text-status-error/80 px-1"
+                >
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                 </button>
               </div>
@@ -493,13 +508,13 @@ export default function DashboardSend() {
                       <span className="font-semibold">{r.label}</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="font-mono">{r.progress}%</span>
+                      <span className="font-mono" aria-live="polite">{r.progress}%</span>
                       <button
                         type="button"
                         onClick={() => removeReceiver(r.id)}
                         className="p-1 -mr-1 rounded hover:bg-bg-elevated text-status-error/80 hover:text-status-error transition-colors cursor-pointer"
-                        title="Remove receiver"
-                        aria-label="Remove receiver"
+                        title={t('a11y.removeReceiver')}
+                        aria-label={t('a11y.removeReceiver')}
                       >
                         <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12" />
@@ -509,7 +524,14 @@ export default function DashboardSend() {
                   </div>
                   {r.status === 'sending' && (
                     <div className="space-y-1.5 mt-1">
-                      <div className="w-full h-1.5 bg-bg-elevated rounded-full overflow-hidden">
+                      <div
+                        className="w-full h-1.5 bg-bg-elevated rounded-full overflow-hidden"
+                        role="progressbar"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={Math.round(r.progress)}
+                        aria-label={t('a11y.transferProgress')}
+                      >
                         <div
                           className="h-full bg-accent-primary transition-all duration-150"
                           style={{ width: `${r.progress}%` }}
@@ -606,11 +628,15 @@ export default function DashboardSend() {
                 value={codeEntry}
                 onChange={(e) => setCodeEntry(e.target.value.replace(/\D/g, ''))}
                 placeholder={t('dashboard.receiverCode')}
+                aria-label={t('dashboard.receiverCode')}
+                inputMode="numeric"
+                autoComplete="one-time-code"
                 disabled={lockoutSeconds > 0}
                 className="flex-1 px-4 py-2.5 rounded-l bg-bg-elevated border border-r-0 border-border-subtle focus:border-accent-primary text-text-primary font-mono text-sm tracking-widest placeholder:tracking-normal placeholder:font-sans focus:outline-none"
               />
               <button
                 type="submit"
+                aria-label={t('nav.send')}
                 disabled={codeEntry.length !== 6 || lockoutSeconds > 0}
                 className="px-4 py-2.5 rounded-r border border-l-0 border-accent-primary bg-accent-primary hover:bg-accent-hover disabled:opacity-50 text-bg-base flex items-center justify-center transition-colors cursor-pointer"
               >

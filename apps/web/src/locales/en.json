@@ -6,6 +6,15 @@
     "about": "About",
     "contact": "Contact"
   },
+  "a11y": {
+    "skipToContent": "Skip to main content",
+    "selectLanguage": "Select language",
+    "toggleNavigation": "Toggle navigation menu",
+    "removeFile": "Remove {{name}}",
+    "removeReceiver": "Remove receiver",
+    "transferProgress": "Transfer progress",
+    "dismiss": "Dismiss"
+  },
   "footer": {
     "tagline": "Share files and text instantly and securely without sign-up",
     "about": "About Us",

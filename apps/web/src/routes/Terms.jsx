@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 export default function Terms() {
   const { t } = useTranslation();
   return (
-    <main className="flex-1 flex flex-col w-full bg-bg-base">
+    <div className="flex-1 flex flex-col w-full bg-bg-base">
       <div className="relative w-full bg-gradient-to-r from-accent-hover to-accent-primary py-20 sm:py-24 text-center">
         <h1 className="text-4xl sm:text-5xl font-bold text-bg-base tracking-wide">
           {t('termsPage.title')}
@@ -53,6 +53,6 @@ export default function Terms() {
           </section>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

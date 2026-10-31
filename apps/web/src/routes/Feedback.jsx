@@ -36,7 +36,7 @@ export default function Feedback() {
   };
 
   return (
-    <main data-testid="route-feedback" className="flex-1 flex flex-col w-full bg-bg-base">
+    <div data-testid="route-feedback" className="flex-1 flex flex-col w-full bg-bg-base">
 
       <div className="relative w-full bg-gradient-to-r from-accent-hover to-accent-primary py-16 sm:py-20 text-center">
         <h1 className="text-4xl sm:text-5xl font-bold text-bg-base tracking-wide">
@@ -162,6 +162,6 @@ export default function Feedback() {
           </div>
         )}
       </div>
-    </main>
+    </div>
   );
 }
