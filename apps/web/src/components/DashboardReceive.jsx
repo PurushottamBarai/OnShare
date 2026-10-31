@@ -13,7 +13,7 @@ function formatBytes(bytes) {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 }
 
-export default function DashboardReceive({ onTextSessionActive }) {
+export default function DashboardReceive({ onTextSessionActive, onTextManifest }) {
   const { t } = useTranslation();
   const [code, setCode] = useState(null);
   const [receiverState, setReceiverState] = useState('CONNECTING');
@@ -101,6 +101,9 @@ export default function DashboardReceive({ onTextSessionActive }) {
         signalingClient: client,
         onManifest: (manifestData) => {
           setManifest(manifestData);
+          if (manifestData?.mode === 'text') {
+            onTextManifest?.();
+          }
           updateReceiverState('AWAITING_ACCEPT');
         },
         onControlMessage: () => {},

@@ -35,15 +35,14 @@ describe('App Route Shells', () => {
     });
   });
 
-  it('preserves dashboard mounted in DOM when visiting secondary routes like /contact', async () => {
+  it('does not mount the dashboard on secondary routes like /contact', async () => {
     render(
       <MemoryRouter initialEntries={['/contact']}>
         <App />
       </MemoryRouter>
     );
 
-    const dashboard = await screen.findByTestId('route-dashboard');
-    expect(dashboard).toBeDefined();
-    expect(dashboard.closest('div.hidden')).not.toBeNull();
+    await screen.findByTestId('route-contact');
+    expect(screen.queryByTestId('route-dashboard')).toBeNull();
   });
 });

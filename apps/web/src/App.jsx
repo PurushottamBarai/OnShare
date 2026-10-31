@@ -414,14 +414,10 @@ export default function App() {
       </header>
 
       <main className="flex-1 w-full mx-auto relative">
-        <div className={isDashboardRoute ? "block w-full" : "hidden"}>
-          <Suspense fallback={<LoadingFallback />}>
+        <Suspense fallback={<LoadingFallback />}>
+          {isDashboardRoute ? (
             <Home />
-          </Suspense>
-        </div>
-
-        {!isDashboardRoute && (
-          <Suspense fallback={<LoadingFallback />}>
+          ) : (
             <Routes>
               <Route path="/about" element={<About />} />
               <Route path="/about-us" element={<About />} />
@@ -433,8 +429,8 @@ export default function App() {
               <Route path="/components" element={<ComponentsShowcase />} />
               <Route path="*" element={<Home />} />
             </Routes>
-          </Suspense>
-        )}
+          )}
+        </Suspense>
       </main>
 
       <footer className="border-t border-border-subtle bg-bg-surface px-4 sm:px-8 md:px-16 lg:px-28 py-6 text-helper text-text-secondary mt-auto">

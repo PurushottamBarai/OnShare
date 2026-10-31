@@ -59,6 +59,8 @@ function useTypewriter(phrases, { typingSpeed = 75, deletingSpeed = 35, pauseTim
 export default function Home() {
   const { t } = useTranslation();
   const textSessionRef = useRef(null);
+  const [isTextHandoffReady, setIsTextHandoffReady] = useState(false);
+  const [keepReceiveMounted, setKeepReceiveMounted] = useState(false);
   const location = useLocation();
 
   const typingPhrases = useMemo(() => [
@@ -76,8 +78,16 @@ export default function Home() {
   
   const navigate = useNavigate();
   
+  useEffect(() => {
+    if (location.pathname !== '/receive' && location.pathname !== '/text') {
+      setIsTextHandoffReady(false);
+      setKeepReceiveMounted(false);
+    }
+  }, [location.pathname]);
+
   const handleTextSessionActive = (peerManager) => {
     if (textSessionRef.current) {
+      setKeepReceiveMounted(true);
       textSessionRef.current.connectReceiverPeer(peerManager);
       navigate('/text');
     }
@@ -119,17 +129,26 @@ export default function Home() {
 
           <div className="w-full bg-bg-surface border border-border-subtle rounded-xl shadow-2xl overflow-hidden flex flex-col">
             <div className="flex flex-col relative transition-all duration-300">
-              <div className={`p-6 sm:p-8 flex flex-col ${activeTab === 'send' ? 'block' : 'hidden'}`}>
-                <DashboardSend />
-              </div>
+              {activeTab === 'send' && (
+                <div className="p-6 sm:p-8 flex flex-col">
+                  <DashboardSend />
+                </div>
+              )}
               
-              <div className={`p-6 sm:p-8 flex flex-col bg-bg-base/30 ${activeTab === 'receive' ? 'block' : 'hidden'}`}>
-                <DashboardReceive onTextSessionActive={handleTextSessionActive} />
-              </div>
+              {(activeTab === 'receive' || (activeTab === 'text' && keepReceiveMounted)) && (
+                <div className={`p-6 sm:p-8 flex flex-col bg-bg-base/30 ${activeTab === 'receive' ? '' : 'hidden'}`}>
+                  <DashboardReceive
+                    onTextSessionActive={handleTextSessionActive}
+                    onTextManifest={() => setIsTextHandoffReady(true)}
+                  />
+                </div>
+              )}
               
-              <div className={`p-6 sm:p-8 flex flex-col ${activeTab === 'text' ? 'block' : 'hidden'}`}>
-                <DashboardText ref={textSessionRef} />
-              </div>
+              {(activeTab === 'text' || (activeTab === 'receive' && isTextHandoffReady)) && (
+                <div className={`p-6 sm:p-8 flex flex-col ${activeTab === 'text' ? '' : 'hidden'}`}>
+                  <DashboardText ref={textSessionRef} />
+                </div>
+              )}
             </div>
           </div>
         </div>

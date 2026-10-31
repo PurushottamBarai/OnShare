@@ -26,6 +26,16 @@ describe('Home Screen & Shared UI Components (UI Brief sections 3 & 4.1)', () =>
     expect(screen.getByRole('link', { name: /text/i })).toBeDefined();
   });
 
+  it('mounts only the active dashboard tab', () => {
+    render(
+      <MemoryRouter initialEntries={['/send']}>
+        <Home />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByPlaceholderText('Enter the code')).toBeNull();
+  });
+
   describe('StatusPill Component', () => {
     it('renders all documented states per UI brief section 4.6', () => {
       const { rerender } = render(<StatusPill status="connecting" />);
