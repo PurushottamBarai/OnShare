@@ -8,7 +8,12 @@ const FORMATS = {
   '320x50': { width: 320, height: 50 },
 };
 
+const ADS_ENABLED = false;
+
 export default function AdSlot({ format = '300x250', className = '' }) {
+  if (!ADS_ENABLED) {
+    return null;
+  }
   const dimensions = FORMATS[format] || FORMATS['300x250'];
   const reservedHeight = `${dimensions.height}px`;
   const containerRef = useRef(null);
