@@ -235,16 +235,22 @@ export function createServer(port = 8787) {
     const host = req.headers.host || `localhost:${port}`;
     const url = new URL(req.url, `${protocol}://${host}`);
 
-    // 1. Canonical host fix & 301 redirect for old domain (onshare-xvw4.onrender.com)
+    // 1. Canonical host redirect (env-gated; disabled when CANONICAL_HOST is unset)
     const hostHeader = (req.headers.host || '').toLowerCase();
-    if (hostHeader.includes('onrender.com')) {
+    const hostname = hostHeader.split(':')[0];
+    const canonicalHost = (process.env.CANONICAL_HOST || '')
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/\/+$/, '');
+    const isLocalHost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+    if (canonicalHost && !isLocalHost && hostname !== canonicalHost) {
       if (url.pathname === '/robots.txt') {
         res.statusCode = 200;
         res.setHeader('Content-Type', 'text/plain');
         return res.end('User-agent: *\nDisallow: /\n');
       }
       res.statusCode = 301;
-      res.setHeader('Location', `https://onshare.me${req.url}`);
+      res.setHeader('Location', `https://${canonicalHost}${req.url}`);
       return res.end();
     }
 
