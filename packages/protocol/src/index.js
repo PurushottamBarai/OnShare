@@ -14,12 +14,10 @@ export const ERROR_CODES = {
   RATE_LIMITED: 'RATE_LIMITED',
   SESSION_FULL: 'SESSION_FULL',
   SESSION_EXPIRED: 'SESSION_EXPIRED',
-  SESSION_NOT_FOUND: 'SESSION_NOT_FOUND',
   BAD_MESSAGE: 'BAD_MESSAGE',
   UNAUTHORIZED: 'UNAUTHORIZED',
   PEER_UNREACHABLE: 'PEER_UNREACHABLE',
-  TRANSFER_CANCELLED: 'TRANSFER_CANCELLED',
-  BROWSER_UNSUPPORTED: 'BROWSER_UNSUPPORTED',
+  INTERNAL_ERROR: 'INTERNAL_ERROR',
 };
 
 /**
@@ -36,10 +34,10 @@ export const IceServerSchema = z.object({
  * JSON over WebSocket: { v, type, id, payload }
  */
 export const EnvelopeSchema = z.object({
-  v: z.number().int().default(1),
+  v: z.literal(1).default(1),
   type: z.string().min(1),
   id: z.string().min(1),
-  payload: z.record(z.any()).default({}),
+  payload: z.record(z.unknown()).default({}),
 });
 
 /**
@@ -87,14 +85,14 @@ export const ReceiverJoinPayloadSchema = z.object({
 export const SignalPayloadSchema = z.object({
   to: z.string().min(1),
   from: z.string().optional(),
-  payload: z.any(),
-}).passthrough();
+  payload: z.unknown(),
+});
 
 export const SessionRemoveReceiverPayloadSchema = z.object({
   receiverId: z.string().min(1),
 });
 
-export const SessionEndPayloadSchema = z.object({}).optional();
+export const SessionEndPayloadSchema = z.object({});
 
 export const PeerLeftPayloadSchema = z.object({
   peerId: z.string().optional(),
@@ -111,11 +109,11 @@ export const ErrorPayloadSchema = z.object({
   retryAfter: z.number().optional(),
 });
 
-export const HeartbeatPayloadSchema = z.object({}).optional();
+export const HeartbeatPayloadSchema = z.object({});
 
-export const SessionCreateBroadcastPayloadSchema = z.object({}).optional();
-export const SessionRegenerateBroadcastPayloadSchema = z.object({}).optional();
-export const SessionInvalidateBroadcastPayloadSchema = z.object({}).optional();
+export const SessionCreateBroadcastPayloadSchema = z.object({});
+export const SessionRegenerateBroadcastPayloadSchema = z.object({});
+export const SessionInvalidateBroadcastPayloadSchema = z.object({});
 export const SessionBroadcastCreatedPayloadSchema = z.object({
   code: z.string().length(6),
   sessionId: z.string().optional(),
@@ -158,13 +156,18 @@ export const PAYLOAD_SCHEMAS = {
 /**
  * Helper to construct an envelope message
  */
-let messageCounter = 0;
+const generateMessageId = () => {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return `msg_${globalThis.crypto.randomUUID()}`;
+  }
+  return `msg_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+};
+
 export function createMessage(type, payload = {}, id = null) {
-  const msgId = id || `msg_${Date.now()}_${++messageCounter}`;
   return {
     v: 1,
     type,
-    id: msgId,
+    id: id || generateMessageId(),
     payload,
   };
 }
@@ -181,19 +184,26 @@ export function serializeMessage(type, payload = {}, id = null) {
  * Helper to parse and validate incoming raw message string or JSON
  */
 export function parseAndValidateMessage(raw) {
-  if (typeof raw === 'string') {
-    if (new TextEncoder().encode(raw).length > MAX_MESSAGE_SIZE) {
-      throw new Error(`Message exceeds maximum size of ${MAX_MESSAGE_SIZE} bytes`);
-    }
-    raw = JSON.parse(raw);
+  const rawText = typeof raw === 'string' ? raw : JSON.stringify(raw ?? {});
+  if (new TextEncoder().encode(rawText).length > MAX_MESSAGE_SIZE) {
+    throw new Error(`Message exceeds maximum size of ${MAX_MESSAGE_SIZE} bytes`);
   }
 
-  const envelope = EnvelopeSchema.parse(raw);
-  const schema = PAYLOAD_SCHEMAS[envelope.type];
-  if (!schema) {
+  let parsed = raw;
+  if (typeof raw === 'string') {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error('Message is not valid JSON');
+    }
+  }
+
+  const envelope = EnvelopeSchema.parse(parsed);
+  if (!Object.prototype.hasOwnProperty.call(PAYLOAD_SCHEMAS, envelope.type)) {
     throw new Error(`Unknown message type: ${envelope.type}`);
   }
 
+  const schema = PAYLOAD_SCHEMAS[envelope.type];
   const validPayload = schema.parse(envelope.payload);
   return {
     ...envelope,

@@ -55,13 +55,9 @@ Unlike traditional cloud-based transfer tools, **OnShare never stores your files
 - Full localized interface available in **30 languages**, including English, Spanish, French, Hindi, Bengali, Marathi, Gujarati, Punjabi, Malayalam, Tamil, Arabic, Chinese, Japanese, German, Russian, and more.
 - Native **Right-to-Left (RTL)** layout mirroring for Arabic.
 
-### Non-Intrusive Privacy & Monetization Design
+### Non-Intrusive Privacy Design
 
 - **100% Privacy by Design**: All transfers are encrypted end-to-end via DTLS and SCTP. WebSockets are used solely for ephemeral peer discovery (SDP/ICE signaling).
-- **Zero-Disruption Ad Architecture**: Monetized via Google AdSense with strict user-experience guarantees:
-  - **Zero popups, zero vignettes, zero interstitial timers**.
-  - Ads are confined to pre-reserved layout slots outside interactive cards (CLS = 0).
-  - File transfers and buttons are never blocked or obscured.
 
 ---
 

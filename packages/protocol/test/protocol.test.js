@@ -125,4 +125,32 @@ describe('Shared Protocol Package', () => {
     };
     expect(() => parseAndValidateMessage(invalidJoinCode)).toThrow();
   });
+
+  it('rejects unsupported protocol versions', () => {
+    const msg = { v: 2, type: 'receiver.create', id: 'test-5', payload: {} };
+    expect(() => parseAndValidateMessage(msg)).toThrow();
+  });
+
+  it('rejects inherited object keys as message types', () => {
+    const msg = { v: 1, type: 'constructor', id: 'test-6', payload: {} };
+    expect(() => parseAndValidateMessage(msg)).toThrow(/Unknown message type/);
+  });
+
+  it('rejects malformed JSON with a clear error', () => {
+    expect(() => parseAndValidateMessage('{not-json')).toThrow(/not valid JSON/);
+  });
+
+  it('enforces the size limit for object input', () => {
+    const msg = {
+      v: 1,
+      type: 'receiver.create',
+      id: 'test-7',
+      payload: { blob: 'a'.repeat(MAX_MESSAGE_SIZE + 10) },
+    };
+    expect(() => parseAndValidateMessage(msg)).toThrow(/maximum size/);
+  });
+
+  it('exports INTERNAL_ERROR', () => {
+    expect(ERROR_CODES.INTERNAL_ERROR).toBe('INTERNAL_ERROR');
+  });
 });
