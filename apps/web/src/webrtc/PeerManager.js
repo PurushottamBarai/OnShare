@@ -21,7 +21,6 @@ export class PeerManager {
           'stun:stun.cloudflare.com:3478',
           'stun:stun.nextcloud.com:443',
           'stun:stun.sipgate.net:3478',
-          'stun:openrelay.metered.ca:80',
         ],
       },
     ];

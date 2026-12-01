@@ -5,11 +5,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { WebSocketServer, WebSocket } from 'ws';
+import dotenv from 'dotenv';
 import worker, { OtpRoom, Session, Limiter } from './index.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DIST_DIR = path.resolve(__dirname, '../../web/dist');
+const REPO_ROOT = path.resolve(__dirname, '../../..');
+
+// Load local development secrets from the repo-root .env file.
+// Existing process environment variables always take precedence (by default),
+// so production deployments should inject secrets via the platform (Render/CI).
+dotenv.config({ path: path.join(REPO_ROOT, '.env') });
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -210,13 +217,11 @@ const ROUTE_SEO = {
 
 export function createServer(port = 8787) {
   const env = {
-    TURN_SECRET: process.env.TURN_SECRET || 'onshare-dev-turn-secret',
-    TURN_DOMAIN: process.env.TURN_DOMAIN || 'turn.onshare.net',
+    TURN_SECRET: process.env.TURN_SECRET,
+    TURN_DOMAIN: process.env.TURN_DOMAIN,
     EXPRESSTURN_USERNAME: process.env.EXPRESSTURN_USERNAME,
     EXPRESSTURN_PASSWORD: process.env.EXPRESSTURN_PASSWORD,
-    METERED_TURN_DOMAIN: process.env.METERED_TURN_DOMAIN,
-    METERED_TURN_USERNAME: process.env.METERED_TURN_USERNAME,
-    METERED_TURN_PASSWORD: process.env.METERED_TURN_PASSWORD,
+    EXPRESSTURN_URLS: process.env.EXPRESSTURN_URLS,
     createWebSocketPair: () => {
       const store = socketStorage.getStore();
       if (store?.serverSide) {
@@ -225,6 +230,14 @@ export function createServer(port = 8787) {
       throw new Error('createWebSocketPair called outside of socketStorage context');
     },
   };
+
+  const hasExpressTurn = Boolean(env.EXPRESSTURN_USERNAME && env.EXPRESSTURN_PASSWORD);
+  const hasHmacTurn = Boolean(env.TURN_DOMAIN && env.TURN_SECRET);
+  if (!hasExpressTurn && !hasHmacTurn) {
+    console.warn(
+      '[turn] No TURN credentials configured. Only STUN servers will be advertised; NAT traversal may fail.'
+    );
+  }
 
   env.OTP_ROOM = new InMemoryDONamespace(OtpRoom, env);
   env.SESSION = new InMemoryDONamespace(Session, env);

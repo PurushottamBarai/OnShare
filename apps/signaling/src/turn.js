@@ -11,45 +11,35 @@ export async function generateIceServers(userId, env = {}) {
     'stun:stun.cloudflare.com:3478',
     'stun:stun.nextcloud.com:443',
     'stun:stun.sipgate.net:3478',
-    'stun:openrelay.metered.ca:80',
   ];
 
   const servers = [{ urls: stunServers }];
 
-  // Dedicated Primary TURN: ExpressTURN (1,000 GB / 1 TB per month free allowance)
-  const expressUsername = env.EXPRESSTURN_USERNAME || '000000002106795385';
-  const expressPassword = env.EXPRESSTURN_PASSWORD || 'h8ZrRiQwanlyUDEqIT+rsCqbSLQ=';
+  // Dedicated Primary TURN: ExpressTURN (credentials MUST come from env / secrets)
+  const expressUsername = env.EXPRESSTURN_USERNAME;
+  const expressPassword = env.EXPRESSTURN_PASSWORD;
+  const expressUrls = (env.EXPRESSTURN_URLS || '')
+    .split(',')
+    .map((url) => url.trim())
+    .filter(Boolean);
 
   if (expressUsername && expressPassword) {
     servers.push({
-      urls: [
+      urls: expressUrls.length > 0 ? expressUrls : [
         'turn:free.expressturn.com:3478?transport=udp',
         'turn:free.expressturn.com:3478?transport=tcp',
       ],
       username: expressUsername,
       credential: expressPassword,
     });
+  } else if (expressUsername || expressPassword) {
+    console.warn(
+      '[turn] Incomplete ExpressTURN configuration: both EXPRESSTURN_USERNAME and EXPRESSTURN_PASSWORD are required.'
+    );
   }
 
-  // Metered.ca fallback (Only attached if explicitly enabled and non-exhausted)
-  const enableMetered = env.ENABLE_METERED === 'true';
-  const meteredDomain = env.METERED_TURN_DOMAIN;
-  const meteredUsername = env.METERED_TURN_USERNAME;
-  const meteredPassword = env.METERED_TURN_PASSWORD;
-
-  if (enableMetered && meteredDomain && meteredUsername && meteredPassword) {
-    servers.push({
-      urls: [
-        `turn:${meteredDomain}:80`,
-        `turn:${meteredDomain}:80?transport=tcp`,
-        `turn:${meteredDomain}:443`,
-        `turns:${meteredDomain}:443?transport=tcp`,
-      ],
-      username: meteredUsername,
-      credential: meteredPassword,
-    });
-  } else if (env.TURN_DOMAIN && env.TURN_SECRET && env.TURN_DOMAIN !== 'turn.onshare.net') {
-    // Custom HMAC-SHA1 TURN provider (if configured)
+  if (env.TURN_DOMAIN && env.TURN_SECRET) {
+    // Custom HMAC-SHA1 TURN provider (recommended: coturn REST API)
     const expiry = Math.floor(Date.now() / 1000) + 3600;
     const username = `${expiry}:${userId}`;
 
