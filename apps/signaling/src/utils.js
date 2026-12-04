@@ -1,4 +1,8 @@
 import { serializeMessage } from '@onshare/protocol';
+import { createLogger } from './logger.js';
+
+const log = createLogger('SignalingUtils');
+let hasLoggedResponseShim = false;
 
 /**
  * Generate 6 decimal digits with cryptographically secure rejection sampling (TRD 4.1)
@@ -54,7 +58,8 @@ export function sendWsMessage(ws, type, payload = {}, id = null) {
     const raw = serializeMessage(type, payload, id);
     ws.send(raw);
     return true;
-  } catch {
+  } catch (err) {
+    log.warn('Failed to send WebSocket message', err, { type });
     return false;
   }
 }
@@ -70,8 +75,12 @@ export function createWebSocketResponse(clientWebSocket) {
       status: 101,
       webSocket: clientWebSocket,
     });
-  } catch {
+  } catch (err) {
     // Node.js native Response limits status to 200..599, whereas Cloudflare Workers supports 101
+    if (!hasLoggedResponseShim) {
+      hasLoggedResponseShim = true;
+      log.debug('Native Response rejected status 101; using compatibility shim', err);
+    }
     const res = new Response(null, { status: 200 });
     Object.defineProperty(res, 'status', { value: 101 });
     res.webSocket = clientWebSocket;

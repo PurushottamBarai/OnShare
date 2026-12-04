@@ -3,6 +3,7 @@
     "send": "Gửi",
     "receive": "Nhận",
     "textLive": "Nhắn tin trực tiếp",
+    "about": "Giới thiệu",
     "contact": "Danh bạ"
   },
   "footer": {
@@ -28,8 +29,6 @@
   },
   "common": {
     "loading": "Đang tải...",
-    "advertisement": "Quảng cáo",
-    "reservedSponsorship": "Không gian tài trợ dành riêng (Không xâm phạm)",
     "connect": "Kết nối",
     "disconnect": "Ngắt kết nối",
     "cancel": "Hủy",

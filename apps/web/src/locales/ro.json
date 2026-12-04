@@ -3,6 +3,7 @@
     "send": "Trimitere",
     "receive": "Contul tău nu este conectat la Stripe. Conectați-vă contul Stripe pentru a primi plăți.",
     "textLive": "Text în timp real",
+    "about": "Despre",
     "contact": "Contact"
   },
   "footer": {
@@ -28,8 +29,6 @@
   },
   "common": {
     "loading": "Se încarcă...",
-    "advertisement": "Publicitate",
-    "reservedSponsorship": "Spațiu de sponsorizare rezervat (non-intruziv)",
     "connect": "Conectează",
     "disconnect": "Deconectează",
     "cancel": "Anulează",

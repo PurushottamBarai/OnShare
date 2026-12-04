@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { createLogger } from '../utils/logger.js';
+
+const log = createLogger('Contact');
 
 export default function Contact() {
   const { t } = useTranslation();
@@ -27,7 +30,8 @@ export default function Contact() {
       setStatus('success');
       setName('');
       setMessage('');
-    } catch {
+    } catch (err) {
+      log.error('Failed to submit contact request', err);
       setStatus('error');
       setErrorMessage(t('feedbackPage.networkError', 'Network error. Please check your connection and try again.'));
     } finally {

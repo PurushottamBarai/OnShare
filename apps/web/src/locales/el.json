@@ -3,6 +3,7 @@
     "send": "Αποστολή",
     "receive": "Λήψη",
     "textLive": "Κείμενο σε ζωντανή μετάδοση",
+    "about": "Σχετικά",
     "contact": "Επικοινωνία"
   },
   "footer": {
@@ -28,8 +29,6 @@
   },
   "common": {
     "loading": "Φόρτωση...",
-    "advertisement": "Διαφήμιση",
-    "reservedSponsorship": "Χώρος Δεσμευμένης Χορηγίας (Μη παρεμβατικός)",
     "connect": "Σύνδεση",
     "disconnect": "Αποσύνδεση",
     "cancel": "Ακύρωση",

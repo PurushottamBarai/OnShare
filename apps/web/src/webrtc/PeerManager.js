@@ -1,3 +1,30 @@
+import { createLogger } from '../utils/logger.js';
+import { APP_CONFIG } from '../config.js';
+
+const log = createLogger('PeerManager');
+const { webrtc } = APP_CONFIG;
+
+const CONNECTION_PHASE = {
+  NEW: 'new',
+  CONNECTING: 'connecting',
+  CONNECTED: 'connected',
+  UNSTABLE: 'unstable',
+  RECOVERING: 'recovering',
+  FAILED: 'failed',
+  CLOSED: 'closed',
+};
+
+/*
+ * Connection phase machine
+ *
+ *   new ──► connecting ──► connected ──► unstable ──► recovering ──► connected
+ *             │                │              │            │
+ *             └────────────────┴──────────────┴────────────┴──► failed
+ *
+ * `failed` is terminal once the recovery budget is exhausted. `closed` is
+ * terminal when close() is called. UI states remain CONNECTING / WAITING_ACCEPT
+ * / ACCEPTED / DONE / FAILED; recovery happens without resetting the transfer.
+ */
 export class PeerManager {
   constructor({
     peerId,
@@ -12,18 +39,7 @@ export class PeerManager {
     this.peerId = peerId;
     this.role = role;
     this.signalingClient = signalingClient;
-    this.iceServers = (iceServers && iceServers.length > 0) ? iceServers : [
-      {
-        urls: [
-          'stun:stun.l.google.com:19302',
-          'stun:stun1.l.google.com:19302',
-          'stun:stun2.l.google.com:19302',
-          'stun:stun.cloudflare.com:3478',
-          'stun:stun.nextcloud.com:443',
-          'stun:stun.sipgate.net:3478',
-        ],
-      },
-    ];
+    this.iceServers = (iceServers && iceServers.length > 0) ? iceServers : webrtc.defaultIceServers;
     this.onManifest = onManifest;
     this.onControlMessage = onControlMessage;
     this.onStateChange = onStateChange;
@@ -34,11 +50,15 @@ export class PeerManager {
     this.dataChannel = null;
     this.textChannel = null;
     this.state = 'CONNECTING';
+    this.connectionPhase = CONNECTION_PHASE.NEW;
     this.pendingCandidates = [];
-    this.disconnectTimeout = null;
+    this.recoveryTimer = null;
+    this.recoveryAttempts = 0;
     this.manifestToSend = null;
     this.manifestRetryTimer = null;
+    this.manifestRetryAttempts = 0;
     this.manifestRequestTimer = null;
+    this.manifestRequestAttempts = 0;
     this.hasReceivedManifest = false;
 
     if (typeof window !== 'undefined') {
@@ -55,6 +75,164 @@ export class PeerManager {
     }
   }
 
+  setConnectionPhase(phase, details = null) {
+    if (this.connectionPhase === phase) return;
+    const previous = this.connectionPhase;
+    this.connectionPhase = phase;
+    log.debug('Connection phase changed', {
+      from: previous,
+      to: phase,
+      recoveryAttempts: this.recoveryAttempts,
+      ...(details || {}),
+    });
+  }
+
+  clearRecoveryTimer() {
+    if (this.recoveryTimer) {
+      clearTimeout(this.recoveryTimer);
+      this.recoveryTimer = null;
+    }
+  }
+
+  markConnected() {
+    this.clearRecoveryTimer();
+    this.recoveryAttempts = 0;
+    this.setConnectionPhase(CONNECTION_PHASE.CONNECTED);
+  }
+
+  failConnection(reason) {
+    if (this.isClosing) return;
+    this.clearRecoveryTimer();
+    this.setConnectionPhase(CONNECTION_PHASE.FAILED, { reason });
+    if (this.state !== 'FAILED') {
+      this.setState('FAILED', reason);
+    }
+  }
+
+  scheduleRecovery(reason, delayOverride = null) {
+    if (this.isClosing || !this.pc) return;
+    if (this.pc.connectionState === 'connected') {
+      this.markConnected();
+      return;
+    }
+    if (this.recoveryTimer) {
+      if (reason !== 'failed') return;
+      this.clearRecoveryTimer();
+    }
+    if (this.recoveryAttempts >= webrtc.maxRecoveryAttempts) {
+      const finalDelay = delayOverride === null ? webrtc.recoveryMaxDelayMs : delayOverride;
+      this.recoveryTimer = setTimeout(() => {
+        this.recoveryTimer = null;
+        if (this.isClosing || !this.pc) return;
+        if (this.pc.connectionState === 'connected') {
+          this.markConnected();
+          return;
+        }
+        this.failConnection('Connection could not be recovered');
+      }, finalDelay);
+      return;
+    }
+    const delay = delayOverride === null
+      ? Math.min(webrtc.recoveryBaseDelayMs * (2 ** this.recoveryAttempts), webrtc.recoveryMaxDelayMs)
+      : delayOverride;
+    this.recoveryTimer = setTimeout(() => {
+      this.recoveryTimer = null;
+      this.attemptRecovery(reason);
+    }, delay);
+  }
+
+  async attemptRecovery(reason) {
+    if (this.isClosing || !this.pc) return;
+    if (this.pc.connectionState === 'connected') {
+      this.markConnected();
+      return;
+    }
+    if (this.recoveryAttempts >= webrtc.maxRecoveryAttempts) {
+      this.failConnection('Connection could not be recovered');
+      return;
+    }
+
+    this.recoveryAttempts += 1;
+    this.setConnectionPhase(CONNECTION_PHASE.RECOVERING, {
+      reason,
+      attempt: this.recoveryAttempts,
+    });
+
+    if (this.role === 'sender') {
+      await this.restartIceAndRenegotiate();
+    } else {
+      log.warn('Waiting for remote ICE restart', undefined, {
+        peerId: this.peerId,
+        attempt: this.recoveryAttempts,
+      });
+      this.scheduleRecovery('awaiting_remote_restart');
+    }
+  }
+
+  async restartIceAndRenegotiate() {
+    if (this.isClosing || !this.pc) return;
+    if (!this.pc.remoteDescription || this.pc.signalingState !== 'stable') {
+      log.warn('Delaying ICE restart until signaling is stable', undefined, {
+        peerId: this.peerId,
+        signalingState: this.pc.signalingState,
+      });
+      this.scheduleRecovery('signaling_busy');
+      return;
+    }
+
+    try {
+      if (typeof this.pc.restartIce === 'function') {
+        this.pc.restartIce();
+      }
+      const offer = await this.pc.createOffer({ iceRestart: true });
+      if (this.pc.signalingState !== 'stable') {
+        this.scheduleRecovery('signaling_busy');
+        return;
+      }
+      await this.pc.setLocalDescription(offer);
+      this.signalingClient.sendSignal('signal.offer', this.peerId, offer);
+      log.debug('Sent ICE restart offer', {
+        peerId: this.peerId,
+        attempt: this.recoveryAttempts,
+      });
+      this.scheduleRecovery('renegotiation_pending');
+    } catch (err) {
+      log.error('ICE restart negotiation failed', err, {
+        peerId: this.peerId,
+        attempt: this.recoveryAttempts,
+      });
+      this.scheduleRecovery('renegotiation_failed');
+    }
+  }
+
+  handleConnectionStateChange() {
+    if (this.isClosing || !this.pc) return;
+    const pcState = this.pc.connectionState;
+
+    if (pcState === 'connected') {
+      this.markConnected();
+      return;
+    }
+    if (pcState === 'disconnected') {
+      this.setConnectionPhase(CONNECTION_PHASE.UNSTABLE, { reason: 'disconnected' });
+      this.scheduleRecovery('disconnected', webrtc.disconnectGraceMs);
+      return;
+    }
+    if (pcState === 'failed') {
+      this.setConnectionPhase(CONNECTION_PHASE.UNSTABLE, { reason: 'failed' });
+      this.scheduleRecovery('failed', 0);
+      return;
+    }
+    if (pcState === 'closed') {
+      this.clearRecoveryTimer();
+      this.setConnectionPhase(CONNECTION_PHASE.CLOSED);
+      return;
+    }
+    if (pcState === 'connecting') {
+      this.setConnectionPhase(CONNECTION_PHASE.CONNECTING);
+    }
+  }
+
   async init(manifestToSend = null) {
     if (typeof RTCPeerConnection === 'undefined') {
       this.setState('FAILED', 'WebRTC not supported in this environment');
@@ -67,6 +245,8 @@ export class PeerManager {
       iceServers: this.iceServers,
     });
 
+    this.setConnectionPhase(CONNECTION_PHASE.CONNECTING);
+
     this.pc.onicecandidate = (event) => {
       if (event.candidate) {
         this.signalingClient.sendSignal('signal.ice', this.peerId, event.candidate);
@@ -74,22 +254,7 @@ export class PeerManager {
     };
 
     this.pc.onconnectionstatechange = () => {
-      if (this.isClosing) return;
-      if (this.pc.connectionState === 'failed') {
-        this.setState('FAILED');
-      } else if (this.pc.connectionState === 'disconnected') {
-        if (this.disconnectTimeout) clearTimeout(this.disconnectTimeout);
-        this.disconnectTimeout = setTimeout(() => {
-          if (!this.isClosing && this.pc?.connectionState === 'disconnected') {
-            this.setState('FAILED');
-          }
-        }, 5000);
-      } else if (this.pc.connectionState === 'connected') {
-        if (this.disconnectTimeout) {
-          clearTimeout(this.disconnectTimeout);
-          this.disconnectTimeout = null;
-        }
-      }
+      this.handleConnectionStateChange();
     };
 
     if (this.role === 'sender') {
@@ -139,18 +304,124 @@ export class PeerManager {
     }
   }
 
+  clearManifestRetryTimer() {
+    if (this.manifestRetryTimer) {
+      clearTimeout(this.manifestRetryTimer);
+      this.manifestRetryTimer = null;
+    }
+  }
+
+  clearManifestRequestTimer() {
+    if (this.manifestRequestTimer) {
+      clearTimeout(this.manifestRequestTimer);
+      this.manifestRequestTimer = null;
+    }
+  }
+
+  sendManifestIfReady(channel = this.controlChannel) {
+    if (this.role !== 'sender' || !this.manifestToSend || !channel || channel.readyState !== 'open') {
+      return false;
+    }
+    try {
+      channel.send(JSON.stringify({
+        type: 'manifest',
+        ...this.manifestToSend,
+      }));
+      this.setState('WAITING_ACCEPT');
+      return true;
+    } catch (err) {
+      log.error('Failed to send manifest on control channel', err);
+      return false;
+    }
+  }
+
+  requestManifestIfReady(channel = this.controlChannel) {
+    if (this.role !== 'receiver' || this.hasReceivedManifest || !channel || channel.readyState !== 'open') {
+      return false;
+    }
+    try {
+      channel.send(JSON.stringify({ type: 'request_manifest' }));
+      return true;
+    } catch (err) {
+      log.warn('Failed to request manifest on control channel', err);
+      return false;
+    }
+  }
+
+  scheduleManifestResend(channel = this.controlChannel) {
+    if (this.manifestRetryTimer || !channel) return;
+    if (this.manifestRetryAttempts >= webrtc.maxManifestAttempts) {
+      log.warn('Manifest retry budget exhausted', undefined, {
+        peerId: this.peerId,
+        attempts: this.manifestRetryAttempts,
+      });
+      return;
+    }
+
+    const attempt = this.manifestRetryAttempts;
+    this.manifestRetryAttempts += 1;
+    const delay = Math.min(webrtc.manifestRetryBaseMs * (2 ** attempt), webrtc.manifestRetryMaxMs);
+    this.manifestRetryTimer = setTimeout(() => {
+      this.manifestRetryTimer = null;
+      if (
+        this.isClosing
+        || this.state !== 'WAITING_ACCEPT'
+        || this.role !== 'sender'
+        || channel.readyState !== 'open'
+      ) {
+        return;
+      }
+      this.sendManifestIfReady(channel);
+      this.scheduleManifestResend(channel);
+    }, delay);
+  }
+
+  scheduleManifestRequest(channel = this.controlChannel) {
+    if (this.manifestRequestTimer || !channel || this.hasReceivedManifest) return;
+    if (this.manifestRequestAttempts >= webrtc.maxManifestAttempts) {
+      log.warn('Manifest request retry budget exhausted', undefined, {
+        peerId: this.peerId,
+        attempts: this.manifestRequestAttempts,
+      });
+      return;
+    }
+
+    const attempt = this.manifestRequestAttempts;
+    this.manifestRequestAttempts += 1;
+    const delay = Math.min(webrtc.manifestRetryBaseMs * (2 ** attempt), webrtc.manifestRetryMaxMs);
+    this.manifestRequestTimer = setTimeout(() => {
+      this.manifestRequestTimer = null;
+      if (this.isClosing || this.hasReceivedManifest || channel.readyState !== 'open') {
+        return;
+      }
+      this.requestManifestIfReady(channel);
+      this.scheduleManifestRequest(channel);
+    }, delay);
+  }
+
+  startControlFlow(channel) {
+    this.clearManifestRetryTimer();
+    this.clearManifestRequestTimer();
+
+    if (this.role === 'sender') {
+      this.manifestRetryAttempts = 0;
+      if (this.sendManifestIfReady(channel)) {
+        this.scheduleManifestResend(channel);
+      }
+    } else if (this.role === 'receiver') {
+      this.manifestRequestAttempts = 0;
+      if (this.requestManifestIfReady(channel)) {
+        this.scheduleManifestRequest(channel);
+      }
+    }
+  }
+
   sendManifest(manifest) {
     this.manifestToSend = manifest;
-    if (this.role === 'sender' && this.controlChannel && this.controlChannel.readyState === 'open') {
-      try {
-        this.controlChannel.send(JSON.stringify({
-          type: 'manifest',
-          ...this.manifestToSend,
-        }));
-        this.setState('WAITING_ACCEPT');
-      } catch (e) {
-        console.error('[PeerManager] Failed to send updated manifest:', e);
-      }
+    this.clearManifestRetryTimer();
+    this.manifestRetryAttempts = 0;
+    if (this.sendManifestIfReady()) {
+      this.scheduleManifestResend(this.controlChannel);
     }
   }
 
@@ -159,68 +430,12 @@ export class PeerManager {
       this.manifestToSend = manifestToSend;
     }
 
-    const sendManifestIfReady = () => {
-      if (this.role === 'sender' && this.manifestToSend && channel.readyState === 'open') {
-        try {
-          channel.send(JSON.stringify({
-            type: 'manifest',
-            ...this.manifestToSend,
-          }));
-          this.setState('WAITING_ACCEPT');
-        } catch (e) {
-          console.error('[PeerManager] Failed to send manifest on control channel:', e);
-        }
-      }
-    };
-
-    const requestManifestIfReady = () => {
-      if (this.role === 'receiver' && !this.hasReceivedManifest && channel.readyState === 'open') {
-        try {
-          channel.send(JSON.stringify({ type: 'request_manifest' }));
-        } catch {
-          void 0;
-        }
-      }
-    };
-
     channel.onopen = () => {
-      if (this.role === 'sender') {
-        sendManifestIfReady();
-        if (!this.manifestRetryTimer) {
-          let retries = 0;
-          this.manifestRetryTimer = setInterval(() => {
-            if (this.state === 'WAITING_ACCEPT' && this.role === 'sender' && channel.readyState === 'open' && retries < 4) {
-              retries++;
-              sendManifestIfReady();
-            } else {
-              if (this.manifestRetryTimer) clearInterval(this.manifestRetryTimer);
-              this.manifestRetryTimer = null;
-            }
-          }, 1500);
-        }
-      } else if (this.role === 'receiver') {
-        requestManifestIfReady();
-        if (!this.manifestRequestTimer) {
-          let requests = 0;
-          this.manifestRequestTimer = setInterval(() => {
-            if (!this.hasReceivedManifest && channel.readyState === 'open' && requests < 5) {
-              requests++;
-              requestManifestIfReady();
-            } else {
-              if (this.manifestRequestTimer) clearInterval(this.manifestRequestTimer);
-              this.manifestRequestTimer = null;
-            }
-          }, 1000);
-        }
-      }
+      this.startControlFlow(channel);
     };
 
     if (channel.readyState === 'open') {
-      if (this.role === 'sender') {
-        sendManifestIfReady();
-      } else {
-        requestManifestIfReady();
-      }
+      this.startControlFlow(channel);
     }
 
     channel.onmessage = (event) => {
@@ -232,25 +447,25 @@ export class PeerManager {
         }
 
         if (data.type === 'request_manifest') {
-          if (this.role === 'sender') {
-            sendManifestIfReady();
+          if (this.role === 'sender' && this.state !== 'ACCEPTED' && this.state !== 'DONE') {
+            this.clearManifestRetryTimer();
+            this.manifestRetryAttempts = 0;
+            if (this.sendManifestIfReady(channel)) {
+              this.scheduleManifestResend(channel);
+            }
           }
         } else if (data.type === 'manifest_ack') {
-          if (this.manifestRetryTimer) {
-            clearInterval(this.manifestRetryTimer);
-            this.manifestRetryTimer = null;
-          }
+          this.clearManifestRetryTimer();
+          this.manifestRetryAttempts = 0;
         } else if (data.type === 'manifest') {
           this.hasReceivedManifest = true;
-          if (this.manifestRequestTimer) {
-            clearInterval(this.manifestRequestTimer);
-            this.manifestRequestTimer = null;
-          }
+          this.clearManifestRequestTimer();
+          this.manifestRequestAttempts = 0;
           if (channel.readyState === 'open') {
             try {
               channel.send(JSON.stringify({ type: 'manifest_ack' }));
-            } catch {
-              void 0;
+            } catch (err) {
+              log.warn('Failed to acknowledge manifest', err);
             }
           }
           this.setState('WAITING_ACCEPT', data);
@@ -258,31 +473,40 @@ export class PeerManager {
             this.onManifest(data);
           }
         } else if (data.type === 'accept') {
-          if (this.manifestRetryTimer) {
-            clearInterval(this.manifestRetryTimer);
-            this.manifestRetryTimer = null;
-          }
+          this.clearManifestRetryTimer();
+          this.clearManifestRequestTimer();
+          this.manifestRetryAttempts = 0;
           this.setState('ACCEPTED');
         } else if (data.type === 'decline') {
+          this.clearManifestRetryTimer();
+          this.clearManifestRequestTimer();
           this.setState('DECLINED');
         } else if (data.type === 'cancel') {
+          this.clearManifestRetryTimer();
+          this.clearManifestRequestTimer();
           this.setState('FAILED', 'Transfer cancelled by peer');
         } else if (data.type === 'complete') {
+          this.clearManifestRetryTimer();
+          this.clearManifestRequestTimer();
           this.setState('DONE');
         }
       } catch (err) {
-        console.error('[PeerManager] Error parsing control channel message:', err);
+        log.error('Error parsing control channel message', err);
       }
     };
 
     channel.onclose = () => {
+      this.clearManifestRetryTimer();
+      this.clearManifestRequestTimer();
       if (!this.isClosing && this.state !== 'DECLINED' && this.state !== 'ACCEPTED' && this.state !== 'DONE') {
         this.setState('CLOSED');
       }
     };
 
     channel.onerror = (err) => {
-      console.error('[PeerManager] Control channel error:', err);
+      this.clearManifestRetryTimer();
+      this.clearManifestRequestTimer();
+      log.error('Control channel error', err);
       this.setState('FAILED');
     };
   }
@@ -294,28 +518,47 @@ export class PeerManager {
       const data = signal.payload?.payload !== undefined ? signal.payload.payload : signal.payload;
       if (!data) return;
 
+      const isRecovering = this.recoveryAttempts > 0
+        || this.connectionPhase === CONNECTION_PHASE.RECOVERING
+        || this.connectionPhase === CONNECTION_PHASE.UNSTABLE;
+
       if (signal.type === 'signal.offer') {
+        if (isRecovering) {
+          this.clearRecoveryTimer();
+          this.recoveryAttempts = 0;
+          this.setConnectionPhase(CONNECTION_PHASE.RECOVERING, { reason: 'remote_offer' });
+        }
         await this.pc.setRemoteDescription(new RTCSessionDescription(data));
         while (this.pendingCandidates.length > 0) {
           const cand = this.pendingCandidates.shift();
           try {
             await this.pc.addIceCandidate(new RTCIceCandidate(cand));
-          } catch {
-            void 0;
+          } catch (err) {
+            log.warn('Failed to add buffered ICE candidate', err);
           }
         }
         const answer = await this.pc.createAnswer();
         await this.pc.setLocalDescription(answer);
         this.signalingClient.sendSignal('signal.answer', 'sender', answer);
+        if (isRecovering) {
+          this.scheduleRecovery('answer_sent');
+        }
       } else if (signal.type === 'signal.answer') {
+        if (isRecovering) {
+          this.clearRecoveryTimer();
+          this.setConnectionPhase(CONNECTION_PHASE.RECOVERING, { reason: 'remote_answer' });
+        }
         await this.pc.setRemoteDescription(new RTCSessionDescription(data));
         while (this.pendingCandidates.length > 0) {
           const cand = this.pendingCandidates.shift();
           try {
             await this.pc.addIceCandidate(new RTCIceCandidate(cand));
-          } catch {
-            void 0;
+          } catch (err) {
+            log.warn('Failed to add buffered ICE candidate', err);
           }
+        }
+        if (isRecovering) {
+          this.scheduleRecovery('answer_applied');
         }
       } else if (signal.type === 'signal.ice') {
         if (!this.pc.remoteDescription) {
@@ -323,13 +566,16 @@ export class PeerManager {
         } else {
           try {
             await this.pc.addIceCandidate(new RTCIceCandidate(data));
-          } catch {
-            void 0;
+          } catch (err) {
+            log.warn('Failed to add ICE candidate', err);
           }
         }
       }
     } catch (err) {
-      console.error('[PeerManager] handleSignal error:', signal.type, err);
+      log.error('handleSignal failed', err, { signalType: signal.type });
+      if (this.recoveryAttempts > 0 && (signal.type === 'signal.offer' || signal.type === 'signal.answer')) {
+        this.scheduleRecovery('negotiation_failed');
+      }
     }
   }
 
@@ -350,18 +596,10 @@ export class PeerManager {
 
   close() {
     this.isClosing = true;
-    if (this.manifestRetryTimer) {
-      clearInterval(this.manifestRetryTimer);
-      this.manifestRetryTimer = null;
-    }
-    if (this.manifestRequestTimer) {
-      clearInterval(this.manifestRequestTimer);
-      this.manifestRequestTimer = null;
-    }
-    if (this.disconnectTimeout) {
-      clearTimeout(this.disconnectTimeout);
-      this.disconnectTimeout = null;
-    }
+    this.clearManifestRetryTimer();
+    this.clearManifestRequestTimer();
+    this.clearRecoveryTimer();
+    this.setConnectionPhase(CONNECTION_PHASE.CLOSED);
     if (typeof window !== 'undefined' && window.__activePeerManagers) {
       window.__activePeerManagers.delete(this);
     }
@@ -370,19 +608,19 @@ export class PeerManager {
     this.onChannelsReady = null;
     this.onManifest = null;
     if (this.controlChannel) {
-      try { this.controlChannel.close(); } catch { void 0; }
+      try { this.controlChannel.close(); } catch (err) { log.debug('Failed to close control channel', err); }
       this.controlChannel = null;
     }
     if (this.dataChannel) {
-      try { this.dataChannel.close(); } catch { void 0; }
+      try { this.dataChannel.close(); } catch (err) { log.debug('Failed to close data channel', err); }
       this.dataChannel = null;
     }
     if (this.textChannel) {
-      try { this.textChannel.close(); } catch { void 0; }
+      try { this.textChannel.close(); } catch (err) { log.debug('Failed to close text channel', err); }
       this.textChannel = null;
     }
     if (this.pc) {
-      try { this.pc.close(); } catch { void 0; }
+      try { this.pc.close(); } catch (err) { log.debug('Failed to close peer connection', err); }
       this.pc = null;
     }
     this.state = 'CLOSED';

@@ -1,5 +1,10 @@
 import { Zip, ZipPassThrough } from 'fflate';
 import { encodeFrame, DEFAULT_CHUNK_SIZE } from './frame.js';
+import { createLogger } from '../utils/logger.js';
+import { APP_CONFIG } from '../config.js';
+
+const log = createLogger('SenderPipeline');
+const { transfer } = APP_CONFIG;
 
 export function generateZipFilename(d = new Date()) {
   const pad = (n) => String(n).padStart(2, '0');
@@ -56,7 +61,7 @@ export class SenderPipeline {
     this.notifyAckReceived = null;
 
     this.lastProgressReportTime = 0;
-    this.PROGRESS_THROTTLE_MS = 200;
+    this.PROGRESS_THROTTLE_MS = transfer.progressThrottleMs;
 
     if (this.controlChannel) {
       this.handleControlMessage = (event) => {
@@ -69,15 +74,15 @@ export class SenderPipeline {
               this.notifyAckReceived = null;
             }
           }
-        } catch {
-          void 0;
+        } catch (err) {
+          log.warn('Failed to parse transfer control message', err);
         }
       };
       this.controlChannel.addEventListener('message', this.handleControlMessage);
     }
 
     if (this.dataChannel) {
-      this.dataChannel.bufferedAmountLowThreshold = 2 * 1024 * 1024;
+      this.dataChannel.bufferedAmountLowThreshold = transfer.bufferLowWaterMark;
     }
   }
 
@@ -94,15 +99,15 @@ export class SenderPipeline {
       if (this.controlChannel.readyState === 'open') {
         try {
           this.controlChannel.send(JSON.stringify({ type: 'cancel' }));
-        } catch {
-          void 0;
+        } catch (err) {
+          log.warn('Failed to notify receiver of cancellation', err);
         }
       }
     }
   }
 
   async waitForBufferDrain() {
-    const lowWaterMark = 2 * 1024 * 1024;
+    const lowWaterMark = transfer.bufferLowWaterMark;
     if (!this.dataChannel || this.dataChannel.bufferedAmount <= lowWaterMark) return;
     return new Promise((resolve) => {
       let resolved = false;
@@ -129,14 +134,14 @@ export class SenderPipeline {
         ) {
           cleanup();
         }
-      }, 15);
+      }, transfer.bufferDrainPollMs);
     });
   }
 
   async sendFrame(payload, offset, isFinal) {
     if (this.isCancelled) throw new Error('Transfer cancelled');
 
-    if (this.dataChannel.bufferedAmount > 4 * 1024 * 1024) {
+    if (this.dataChannel.bufferedAmount > transfer.bufferHighWaterMark) {
       await this.waitForBufferDrain();
     }
 
@@ -193,6 +198,9 @@ export class SenderPipeline {
         }
       }
     } catch (err) {
+      if (!this.isCancelled) {
+        log.error('File transfer pipeline failed', err);
+      }
       if (!this.isCancelled && this.onError) {
         this.onError(err);
       }
@@ -207,12 +215,11 @@ export class SenderPipeline {
       return;
     }
 
-    const BLOCK_READ_SIZE = 1024 * 1024;
     let fileOffset = 0;
 
     while (fileOffset < fileSize) {
       if (this.isCancelled) return;
-      const blockEnd = Math.min(fileOffset + BLOCK_READ_SIZE, fileSize);
+      const blockEnd = Math.min(fileOffset + transfer.blockReadSize, fileSize);
       const slice = file.slice(fileOffset, blockEnd);
       const buffer = await slice.arrayBuffer();
       const blockBytes = new Uint8Array(buffer);
@@ -282,7 +289,7 @@ export class SenderPipeline {
           entry.push(chunk, isFileFinal);
           fileOffset = end;
 
-          if (this.dataChannel.bufferedAmount > 512 * 1024) {
+          if (this.dataChannel.bufferedAmount > transfer.zipFeedHighWaterMark) {
             await this.waitForBufferDrain();
           }
         }

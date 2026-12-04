@@ -1,5 +1,10 @@
 import { parseAndValidateMessage, ERROR_CODES } from '@onshare/protocol';
 import { sendWsMessage, createWebSocketResponse } from './utils.js';
+import { createLogger } from './logger.js';
+import { SERVICE_CONFIG } from './constants.js';
+
+const log = createLogger('OtpRoom');
+const { otp } = SERVICE_CONFIG;
 
 /**
  * OtpRoom Durable Object (TRD Section 4.1 & 5.1)
@@ -65,13 +70,13 @@ export class OtpRoom {
 
     // 1c. Internal HTTP endpoint: Register broadcast room created by sender
     if (url.pathname === '/register-broadcast') {
-      const body = await request.json().catch(() => ({}));
+      const body = await request.json().catch((err) => { log.debug('Failed to parse OTP request body; using empty object', err); return {}; });
       this.isBroadcast = true;
       this.code = body.code;
       this.broadcastSessionId = body.sessionId;
       this.broadcastIceServers = body.iceServers || [];
       this.roomState = 'WAITING';
-      this.expiresAt = body.expiresAt || (Date.now() + 30 * 60 * 1000);
+      this.expiresAt = body.expiresAt || (Date.now() + otp.defaultBroadcastExpiryMs);
       return Response.json({ success: true });
     }
 
@@ -116,7 +121,7 @@ export class OtpRoom {
         }, { status: 400 });
       }
 
-      const body = await request.json().catch(() => ({}));
+      const body = await request.json().catch((err) => { log.debug('Failed to parse OTP request body; using empty object', err); return {}; });
       const { sessionId, iceServers } = body;
 
       if (!sessionId) {
@@ -198,8 +203,8 @@ export class OtpRoom {
     if (this.receiverSocket && this.receiverSocket !== serverWs) {
       try {
         this.receiverSocket.close();
-      } catch {
-        // ignore
+      } catch (err) {
+        log.debug('Failed to close previous receiver socket', err);
       }
     }
 
@@ -215,7 +220,7 @@ export class OtpRoom {
 
     // 10 minutes validity - retain remaining time if resuming, otherwise set new 10 min
     if (!isResuming || !this.expiresAt) {
-      this.expiresAt = now + 10 * 60 * 1000;
+      this.expiresAt = now + otp.receiverValidityMs;
     }
 
     // Send receiver.created
@@ -228,7 +233,7 @@ export class OtpRoom {
     if (this.expiryTimeout) {
       clearTimeout(this.expiryTimeout);
     }
-    const remainingMs = Math.max(1000, this.expiresAt - now);
+    const remainingMs = Math.max(otp.minExpiryMs, this.expiresAt - now);
     this.expiryTimeout = setTimeout(() => {
       if (this.roomState === 'WAITING' || this.roomState === 'DISCONNECTED') {
         this.roomState = 'EXPIRED';
@@ -238,8 +243,8 @@ export class OtpRoom {
         });
         try {
           this.receiverSocket?.close();
-        } catch {
-          // ignore
+        } catch (err) {
+          log.debug('Failed to close expired receiver socket', err);
         }
       }
     }, remainingMs);
@@ -301,7 +306,7 @@ export class OtpRoom {
               }),
             }));
 
-            const consumeData = await consumeRes.json().catch(() => ({}));
+            const consumeData = await consumeRes.json().catch((err) => { log.warn('Failed to parse OTP consume response', err); return {}; });
 
             if (!consumeRes.ok || !consumeData.success) {
               sendWsMessage(serverWs, 'error', {
@@ -320,7 +325,7 @@ export class OtpRoom {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ receiverId, joinToken }),
-              })).catch(() => {});
+              })).catch((err) => { log.error('Failed to notify session of broadcast receiver join', err, { sessionId }); });
             }
 
             sendWsMessage(serverWs, 'receiver.matched', {
@@ -339,6 +344,7 @@ export class OtpRoom {
             }, msg.id);
         }
       } catch (err) {
+        log.warn('Failed to handle OTP room message', err, { code: this.code });
         sendWsMessage(serverWs, 'error', {
           code: ERROR_CODES.BAD_MESSAGE,
           message: err.message || 'Malformed message',
@@ -362,7 +368,7 @@ export class OtpRoom {
                 this.expiryTimeout = null;
               }
             }
-          }, 60000);
+          }, otp.disconnectGraceMs);
           this.disconnectTimeout?.unref?.();
         }
       }

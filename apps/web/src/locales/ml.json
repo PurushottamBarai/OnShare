@@ -3,6 +3,7 @@
     "send": "അയക്കുക",
     "receive": "സ്വീകരിക്കുക",
     "textLive": "ടെക്സ്റ്റ് ലൈവ്",
+    "about": "ഞങ്ങളെക്കുറിച്ച്",
     "contact": "വിലാസം"
   },
   "footer": {
@@ -28,8 +29,6 @@
   },
   "common": {
     "loading": "ലോഡിങ്… ദയവായി കാത്തിരിക്കുക…",
-    "advertisement": "പരസ്യം",
-    "reservedSponsorship": "റിസർവ്വ് ചെയ്ത സ്പോൺസർഷിപ്പ് സ്ഥലം (നുഴഞ്ഞുകയറാത്ത)",
     "connect": "കണക്റ്റ്",
     "disconnect": "വിഛേദിക്കുക",
     "cancel": "റദ്ദാക്കുക",
@@ -53,12 +52,6 @@
     "selectValidCode": "സാധുവായ ഒരു 6-അക്ക കോഡ് നൽകുക.",
     "peerDisconnected": "പിയർ വിച്ഛേദിച്ചു.",
     "connectionFailed": "ബന്ധം സ്ഥാപിക്കുവാന്‍ സാധ്യമായില്ല."
-  },
-  "consent": {
-    "message": "നിങ്ങളുടെ മുൻഗണനകൾ സംരക്ഷിക്കാൻ ഞങ്ങൾ ലോക്കൽ സ്റ്റോറേജ് ഉപയോഗിക്കുന്നു. ട്രാക്കിംഗ് കുക്കികളൊന്നും ഉപയോഗിക്കുന്നില്ല.",
-    "accept": "സ്വീകരിയ്ക്കുക",
-    "decline": "നിഷേധിയ്ക്കുക",
-    "title": "Your Privacy on OnShare"
   },
   "howItWorks": {
     "title": "How OnShare Works",
@@ -128,9 +121,7 @@
     "h3": "3. Network Addresses and WebRTC",
     "p3": "By nature of peer-to-peer WebRTC connections, each peer browser discovers the other peer's public network address to route packets directly. Local IP addresses are masked with mDNS hostnames. If a direct link fails and TURN relay is used, encrypted packets pass through the relay server without the relay possessing decryption keys.",
     "h4": "4. No Accounts, No Cookies, No Tracking",
-    "p4": "OnShare requires no registration, email, or passwords. We do not store persistent tracking cookies or collect personally identifiable information (PII). We comply with modern privacy legislation including GDPR and India's Digital Personal Data Protection Act.",
-    "h5": "5. Contact and Inquiries",
-    "p5": "Questions regarding our privacy architecture? Visit our Contact page to reach out to us."
+    "p4": "OnShare requires no registration, email, or passwords. We do not store persistent tracking cookies or collect personally identifiable information (PII). We comply with modern privacy legislation including GDPR and India's Digital Personal Data Protection Act."
   },
   "landing": {
     "heroBadge": "100% പിയർ-ടു-പിയർ • ക്ലൗഡ് സ്റ്റോറേജ് ഇല്ല",

@@ -1,5 +1,10 @@
 import { decodeFrame } from './frame.js';
 import { sanitizeFilename } from './senderPipeline.js';
+import { createLogger } from '../utils/logger.js';
+import { APP_CONFIG } from '../config.js';
+
+const log = createLogger('ReceiverSink');
+const { transfer } = APP_CONFIG;
 
 export class ReceiverSink {
   constructor({
@@ -27,14 +32,14 @@ export class ReceiverSink {
     this.writeQueue = Promise.resolve();
     this.pendingWriteBatch = [];
     this.pendingWriteBytes = 0;
-    this.MAX_WRITE_BATCH_BYTES = 1024 * 1024;
+    this.MAX_WRITE_BATCH_BYTES = transfer.maxWriteBatchBytes;
     this.chunks = [];
     this.isCompleted = false;
     this.isCancelled = false;
     this.startTime = null;
     this.lastAckBytes = 0;
     this.lastProgressReportTime = 0;
-    this.PROGRESS_THROTTLE_MS = 200;
+    this.PROGRESS_THROTTLE_MS = transfer.progressThrottleMs;
 
     this.bindDataChannel();
   }
@@ -62,6 +67,7 @@ export class ReceiverSink {
       if (this.isCancelled || !this.writableStream) return;
       await this.writableStream.write(bufferToWrite);
     }).catch((err) => {
+      log.error('Failed to write received file chunk', err);
       if (!this.isCancelled && this.onError) this.onError(err);
     });
   }
@@ -85,7 +91,12 @@ export class ReceiverSink {
         this.fileHandle = handle;
         this.writableStream = await handle.createWritable();
         return true;
-      } catch {
+      } catch (err) {
+        if (err?.name === 'AbortError') {
+          log.debug('File save picker was cancelled by the user', err);
+        } else {
+          log.warn('File System Access API unavailable; falling back to blob download', err);
+        }
         this.fileHandle = null;
         this.writableStream = null;
       }
@@ -101,6 +112,7 @@ export class ReceiverSink {
       try {
         await this.handleFrameData(event.data);
       } catch (err) {
+        log.error('Failed to process received frame', err);
         if (this.onError) this.onError(err);
       }
     };
@@ -130,7 +142,7 @@ export class ReceiverSink {
 
     this.reportProgress(isFinal);
 
-    if (this.totalBytesReceived - this.lastAckBytes >= 512 * 1024) {
+    if (this.totalBytesReceived - this.lastAckBytes >= transfer.ackBatchBytes) {
       this.lastAckBytes = this.totalBytesReceived;
       if (this.controlChannel && this.controlChannel.readyState === 'open') {
         try {
@@ -138,8 +150,8 @@ export class ReceiverSink {
             type: 'progress',
             bytesReceived: this.totalBytesReceived,
           }));
-        } catch {
-          void 0;
+        } catch (err) {
+          log.warn('Failed to send progress acknowledgement', err);
         }
       }
     }
@@ -183,8 +195,8 @@ export class ReceiverSink {
     if (this.writeQueue) {
       try {
         await this.writeQueue;
-      } catch {
-        void 0;
+      } catch (err) {
+        log.error('Pending file writes failed before download completed', err);
       }
     }
 
@@ -193,8 +205,8 @@ export class ReceiverSink {
     if (this.writableStream) {
       try {
         await this.writableStream.close();
-      } catch {
-        void 0;
+      } catch (err) {
+        log.error('Failed to finalize received file', err);
       }
       this.writableStream = null;
     } else {
@@ -215,7 +227,7 @@ export class ReceiverSink {
         setTimeout(() => {
           document.body.removeChild(a);
           URL.revokeObjectURL(url);
-        }, 1000);
+        }, transfer.objectUrlRevokeDelayMs);
       }
     }
 
@@ -225,8 +237,8 @@ export class ReceiverSink {
           type: 'complete',
           bytes: this.totalBytesReceived,
         }));
-      } catch {
-        void 0;
+      } catch (err) {
+        log.warn('Failed to send completion acknowledgement', err);
       }
     }
 
@@ -245,15 +257,15 @@ export class ReceiverSink {
     this.pendingWriteBytes = 0;
     this.writeQueue = Promise.resolve();
     if (this.writableStream) {
-      try { this.writableStream.abort(); } catch { void 0; }
+      try { this.writableStream.abort(); } catch (err) { log.debug('Failed to abort writable stream', err); }
       this.writableStream = null;
     }
     this.chunks = [];
     if (this.controlChannel && this.controlChannel.readyState === 'open') {
       try {
         this.controlChannel.send(JSON.stringify({ type: 'cancel' }));
-      } catch {
-        void 0;
+      } catch (err) {
+        log.warn('Failed to notify sender of cancellation', err);
       }
     }
   }

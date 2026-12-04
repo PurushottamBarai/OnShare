@@ -3,6 +3,7 @@
     "send": "पाठवा",
     "receive": "प्राप्त करा",
     "textLive": "थेट मजकूर पाठवा",
+    "about": "आमच्याबद्दल",
     "contact": "संपर्क"
   },
   "footer": {
@@ -28,8 +29,6 @@
   },
   "common": {
     "loading": "भारण… कृपया थांबा…",
-    "advertisement": "जाहिरात",
-    "reservedSponsorship": "राखीव प्रायोजकत्व जागा (अनाहूत)",
     "connect": "जुळवणी",
     "disconnect": "डिस्कनेक्ट करा",
     "cancel": "रद्द करा",
@@ -53,12 +52,6 @@
     "selectValidCode": "कृपया वैध 6 - अंकी कोड टाका.",
     "peerDisconnected": "पीअर डिस्कनेक्ट झाले.",
     "connectionFailed": "जुळवणी अपयशी."
-  },
-  "consent": {
-    "message": "आम्ही आपली प्राधान्ये जतन करण्यासाठी स्थानिक संचयन वापरतो. कोणत्याही ट्रॅकिंग कुकीज वापरल्या जात नाहीत.",
-    "accept": "स्वीकार",
-    "decline": "नकार द्या",
-    "title": "ऑनशेअरवर तुमची गोपनीयता"
   },
   "howItWorks": {
     "title": "ऑनशेअर कसे कार्य करते",
@@ -128,9 +121,7 @@
     "h3": "3. Network Addresses and WebRTC",
     "p3": "By nature of peer-to-peer WebRTC connections, each peer browser discovers the other peer's public network address to route packets directly. Local IP addresses are masked with mDNS hostnames. If a direct link fails and TURN relay is used, encrypted packets pass through the relay server without the relay possessing decryption keys.",
     "h4": "4. No Accounts, No Cookies, No Tracking",
-    "p4": "OnShare requires no registration, email, or passwords. We do not store persistent tracking cookies or collect personally identifiable information (PII). We comply with modern privacy legislation including GDPR and India's Digital Personal Data Protection Act.",
-    "h5": "5. Contact and Inquiries",
-    "p5": "Questions regarding our privacy architecture? Visit our Contact page to reach out to us."
+    "p4": "OnShare requires no registration, email, or passwords. We do not store persistent tracking cookies or collect personally identifiable information (PII). We comply with modern privacy legislation including GDPR and India's Digital Personal Data Protection Act."
   },
   "landing": {
     "heroBadge": "100% पीअर-टू-पीअर • शून्य क्लाउड स्टोरेज",

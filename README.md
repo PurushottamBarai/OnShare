@@ -102,13 +102,13 @@ OnShare/
 ├── apps/
 │   ├── web/                  # Frontend SPA (React 18, Vite, Tailwind CSS, i18next)
 │   │   ├── src/
-│   │   │   ├── components/   # DashboardSend, DashboardReceive, DashboardText, AdSlot
+│   │   │   ├── components/   # DashboardSend, DashboardReceive, DashboardText
 │   │   │   ├── routes/       # Home, HowItWorks, Privacy, Terms, Contact, Feedback
 │   │   │   ├── signaling/    # WebSocket client & reconnect logic
 │   │   │   ├── transfer/     # Streaming file reader, zip pipeline & disk sink
 │   │   │   ├── webrtc/       # PeerManager, ICE candidates, DataChannel handling
 │   │   │   └── text/         # Yjs CRDT real-time text sync hub
-│   │   └── public/           # Static assets, favicon, ads.txt
+│   │   └── public/           # Static assets, favicon
 │   └── signaling/            # Coordination backend (Node.js, ws)
 │       └── src/
 │           ├── server.js     # HTTP static host & WebSocket server

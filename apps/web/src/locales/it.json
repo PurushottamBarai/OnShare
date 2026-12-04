@@ -3,6 +3,7 @@
     "send": "Invia",
     "receive": "Ricevi",
     "textLive": "Testo (live)",
+    "about": "Chi siamo",
     "contact": "Contatto"
   },
   "footer": {
@@ -28,8 +29,6 @@
   },
   "common": {
     "loading": "Caricamento in corso...",
-    "advertisement": "Pubblicità",
-    "reservedSponsorship": "Spazio di sponsorizzazione riservato (non intrusivo)",
     "connect": "Connetti",
     "disconnect": "Disconnetti",
     "cancel": "Annulla",

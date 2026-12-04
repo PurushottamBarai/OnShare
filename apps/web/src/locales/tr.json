@@ -3,6 +3,7 @@
     "send": "Gönder",
     "receive": "Al",
     "textLive": "Canlı Metin",
+    "about": "Hakkında",
     "contact": "İletişim"
   },
   "footer": {
@@ -28,8 +29,6 @@
   },
   "common": {
     "loading": "Yükleniyor... Lütfen bekleyin...",
-    "advertisement": "Reklam",
-    "reservedSponsorship": "Ayrılmış Sponsorluk Alanı (Müdahalesiz)",
     "connect": "Bağlan",
     "disconnect": "Bağlantıyı Kes",
     "cancel": "İptal",

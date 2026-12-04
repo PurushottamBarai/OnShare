@@ -3,6 +3,7 @@
     "send": "Hantar",
     "receive": "Terima",
     "textLive": "Teks Secara Langsung",
+    "about": "Tentang",
     "contact": "Hubungi kami"
   },
   "footer": {
@@ -28,8 +29,6 @@
   },
   "common": {
     "loading": "Muat...",
-    "advertisement": "Iklan",
-    "reservedSponsorship": "Ruang Tajaan Simpanan (Tidak mengganggu)",
     "connect": "Sambung",
     "disconnect": "Putuskan",
     "cancel": "Batal",

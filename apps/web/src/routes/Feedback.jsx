@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { createLogger } from '../utils/logger.js';
+
+const log = createLogger('Feedback');
 
 export default function Feedback() {
   const { t } = useTranslation();
@@ -27,7 +30,8 @@ export default function Feedback() {
       setStatus('success');
       setName('');
       setMessage('');
-    } catch {
+    } catch (err) {
+      log.error('Failed to submit feedback', err);
       setStatus('error');
       setErrorMessage(t('feedbackPage.networkError'));
     } finally {

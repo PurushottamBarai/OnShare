@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import AdSlot from '../components/AdSlot.jsx';
 
 export default function HowItWorks() {
   const { t } = useTranslation();
@@ -206,8 +205,6 @@ export default function HowItWorks() {
             ))}
           </div>
         </div>
-
-        <AdSlot className="mt-8" />
       </div>
     </main>
   );

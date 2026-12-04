@@ -3,6 +3,7 @@
     "send": "পাঠিয়ে দিন",
     "receive": "প্রাপ্তি",
     "textLive": "লাইভ টেক্সট করুন",
+    "about": "সম্পর্কে",
     "contact": "যোগাযোগ"
   },
   "footer": {
@@ -28,8 +29,6 @@
   },
   "common": {
     "loading": "বোঝাই...",
-    "advertisement": "বিজ্ঞাপন",
-    "reservedSponsorship": "সংরক্ষিত স্পনসরশিপ স্পেস (অ-আক্রমণাত্মক)",
     "connect": "সংযোগ দিন",
     "disconnect": "সংযোগ বিচ্ছিন্ন",
     "cancel": "বাতিল করুন",
@@ -53,12 +52,6 @@
     "selectValidCode": "দয়া করে একটি বৈধ 6 ডিজিটের পিন কোড দিন।",
     "peerDisconnected": "পিয়ার সংযোগ বিচ্ছিন্ন হয়েছে ।",
     "connectionFailed": "সংযোগ ব্যর্থ হয়েছে"
-  },
-  "consent": {
-    "message": "আপনার পছন্দগুলি সংরক্ষণ করতে আমরা স্থানীয় স্টোরেজ ব্যবহার করি । কোনও ট্র্যাকিং কুকি ব্যবহার করা হয় না ।",
-    "accept": "গ্রহণ করুন",
-    "decline": "প্রত্যাখ্যান করুন",
-    "title": "Your Privacy on OnShare"
   },
   "howItWorks": {
     "title": "How OnShare Works",
@@ -128,9 +121,7 @@
     "h3": "3. Network Addresses and WebRTC",
     "p3": "By nature of peer-to-peer WebRTC connections, each peer browser discovers the other peer's public network address to route packets directly. Local IP addresses are masked with mDNS hostnames. If a direct link fails and TURN relay is used, encrypted packets pass through the relay server without the relay possessing decryption keys.",
     "h4": "4. No Accounts, No Cookies, No Tracking",
-    "p4": "OnShare requires no registration, email, or passwords. We do not store persistent tracking cookies or collect personally identifiable information (PII). We comply with modern privacy legislation including GDPR and India's Digital Personal Data Protection Act.",
-    "h5": "5. Contact and Inquiries",
-    "p5": "Questions regarding our privacy architecture? Visit our Contact page to reach out to us."
+    "p4": "OnShare requires no registration, email, or passwords. We do not store persistent tracking cookies or collect personally identifiable information (PII). We comply with modern privacy legislation including GDPR and India's Digital Personal Data Protection Act."
   },
   "landing": {
     "heroBadge": "১০০% পিয়ার-টু-পিয়ার • জিরো ক্লাউড স্টোরেজ",

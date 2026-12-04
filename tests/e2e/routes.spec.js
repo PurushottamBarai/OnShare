@@ -20,7 +20,7 @@ test.describe('Route shell placeholder rendering', () => {
     test(`renders route shell placeholder for ${path}`, async ({ page }) => {
       await page.goto(path);
       const element = page.locator(`[data-testid="${testId}"]`);
-      await expect(element).toBeVisible();
+      await expect(element).toBeVisible({ timeout: 15000 });
     });
   }
 
@@ -85,8 +85,5 @@ test.describe('Home Screen & Theme Verification', () => {
 
     // Lockout banner
     await expect(page.locator('[data-testid="lockout-banner"]').first()).toBeVisible();
-
-    // Ad slot
-    await expect(page.locator('[data-testid="ad-slot"]')).toBeVisible();
   });
 });

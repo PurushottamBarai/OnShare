@@ -6,6 +6,18 @@ import { z } from 'zod';
 export const MAX_MESSAGE_SIZE = 16 * 1024; // 16 KB
 
 /**
+ * Shared public STUN servers used when a direct ICE candidate path is available.
+ */
+export const STUN_URLS = Object.freeze([
+  'stun:stun.l.google.com:19302',
+  'stun:stun1.l.google.com:19302',
+  'stun:stun2.l.google.com:19302',
+  'stun:stun.cloudflare.com:3478',
+  'stun:stun.nextcloud.com:443',
+  'stun:stun.sipgate.net:3478',
+]);
+
+/**
  * Standard Error Codes (TRD section 5.3 & 12)
  */
 export const ERROR_CODES = {

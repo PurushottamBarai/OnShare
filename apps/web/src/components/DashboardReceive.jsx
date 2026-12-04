@@ -4,6 +4,7 @@ import { PeerManager } from '../webrtc/PeerManager.js';
 import { ReceiverSink } from '../transfer/receiverSink.js';
 import { useTranslation } from 'react-i18next';
 import { setTransferStatus } from '../utils/transferState.js';
+import { APP_CONFIG } from '../config.js';
 
 function formatBytes(bytes) {
   if (!bytes || bytes === 0) return '0 B';
@@ -180,7 +181,7 @@ export default function DashboardReceive({ onTextSessionActive }) {
     try {
       await navigator.clipboard.writeText(code);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setTimeout(() => setCopied(false), APP_CONFIG.ui.copiedFeedbackMs);
     } catch {
       void 0;
     }
@@ -215,7 +216,7 @@ export default function DashboardReceive({ onTextSessionActive }) {
         isJoiningRef.current = false;
         setJoinError('Connecting timed out. Please check the code and ensure the sender is active.');
       }
-    }, 10000);
+    }, APP_CONFIG.ui.joinTimeoutMs);
 
     if (!signalingRef.current || signalingRef.current.socket?.readyState > 1) {
       initReceiver();
@@ -245,8 +246,8 @@ export default function DashboardReceive({ onTextSessionActive }) {
             clearInterval(poll);
             notifyTextSession();
           }
-        }, 20);
-        setTimeout(() => clearInterval(poll), 10000);
+        }, APP_CONFIG.ui.channelPollMs);
+        setTimeout(() => clearInterval(poll), APP_CONFIG.ui.channelPollTimeoutMs);
       }
       return;
     }
@@ -299,8 +300,8 @@ export default function DashboardReceive({ onTextSessionActive }) {
           clearInterval(poll);
           startTransfer();
         }
-      }, 20);
-      setTimeout(() => clearInterval(poll), 10000);
+      }, APP_CONFIG.ui.channelPollMs);
+      setTimeout(() => clearInterval(poll), APP_CONFIG.ui.channelPollTimeoutMs);
     }
   };
 
@@ -384,7 +385,7 @@ export default function DashboardReceive({ onTextSessionActive }) {
             <span className="text-[11px] font-semibold text-text-secondary uppercase tracking-wider mb-2">
               {t('dashboard.yourDirectCode', 'Your direct receive code')}
             </span>
-            <div className="text-3xl font-mono font-bold tracking-[0.4em] text-accent-primary mb-3 ml-3 select-all">
+            <div data-testid="receive-code" className="text-3xl font-mono font-bold tracking-[0.4em] text-accent-primary mb-3 ml-3 select-all">
               {code ? `${code.slice(0, 3)} ${code.slice(3)}` : '------'}
             </div>
             
@@ -468,7 +469,7 @@ export default function DashboardReceive({ onTextSessionActive }) {
                   <p className="text-xs text-text-secondary">{manifest.senderLabel}</p>
                 )}
               </div>
-              {manifest.totalSize > 2 * 1024 * 1024 * 1024 && !(typeof window !== 'undefined' && 'showSaveFilePicker' in window) && (
+              {manifest.totalSize > APP_CONFIG.limits.largeFileWarningBytes && !(typeof window !== 'undefined' && 'showSaveFilePicker' in window) && (
                 <div className="text-xs p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-text-secondary leading-relaxed">
                   <span className="font-semibold text-amber-600 dark:text-amber-400">Large File Notice:</span>{' '}
                   {t('dashboard.largeFileNotice', 'This transfer exceeds 2GB. Desktop Chrome, Edge, or Brave is recommended for direct-to-disk saving to prevent browser memory limits.')}

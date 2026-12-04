@@ -3,6 +3,7 @@
     "send": "보내기",
     "receive": "수신",
     "textLive": "텍스트 라이브",
+    "about": "소개",
     "contact": "연락하기"
   },
   "footer": {
@@ -28,8 +29,6 @@
   },
   "common": {
     "loading": "로드 중...",
-    "advertisement": "광고",
-    "reservedSponsorship": "예약된 후원 공간 (비침입적)",
     "connect": "연결",
     "disconnect": "연결 해제",
     "cancel": "취소",

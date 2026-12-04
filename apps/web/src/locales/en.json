@@ -31,8 +31,6 @@
   },
   "common": {
     "loading": "Loading...",
-    "advertisement": "Advertisement",
-    "reservedSponsorship": "Reserved Sponsorship Space (Non-intrusive)",
     "connect": "Connect",
     "disconnect": "Disconnect",
     "cancel": "Cancel",
@@ -72,12 +70,6 @@
     "receiveBtn": "Receive",
     "broadcastCode": "Broadcast Code"
   },
-  "consent": {
-    "title": "Your Privacy on OnShare",
-    "message": "We use essential local state and non-intrusive advertising to keep OnShare fast and free. No files, texts, or codes are ever stored on our servers.",
-    "accept": "Accept All",
-    "decline": "Reject Non-Essential"
-  },
   "howItWorks": {
     "title": "How OnShare Works",
     "subtitle": "Reversed OTP verification and direct browser-to-browser WebRTC streaming. No uploads, no cloud storage, no account required.",
@@ -109,7 +101,7 @@
     "principle4Title": "1-to-1 and Broadcast Sharing",
     "principle4Desc": "Pair with a single receiver using reverse verification, or toggle Broadcast Mode to share files with up to 50 concurrent recipients with one code.",
     "techTitle": "Built on Open Web Standards",
-    "techDesc": "OnShare is powered entirely by modern web standards: WebRTC DataChannels for peer-to-peer transport, Yjs CRDTs for collaborative real-time text synchronization, and ephemeral WebSockets for lightweight discovery signaling. We believe in building sustainable web tools funded ethically by non-intrusive display advertising.",
+    "techDesc": "OnShare is powered entirely by modern web standards: WebRTC DataChannels for peer-to-peer transport, Yjs CRDTs for collaborative real-time text synchronization, and ephemeral WebSockets for lightweight discovery signaling. We believe in building sustainable, privacy-first web tools.",
     "contactHeading": "Have questions or suggestions?",
     "contactSubheading": "We would love to hear from you. Reach out to our team at any time."
   },
@@ -158,11 +150,9 @@
     "h3": "3. Your IP address is visible to the other person.",
     "p3": "Peer-to-peer connections let the people you connect with see your public IP address. If a direct link fails, an encrypted relay forwards your data and cannot read it. We keep only a hashed IP, and only to prevent abuse.",
     "h4": "4. No account, and limited storage.",
-    "p4": "You need no account, email or password to send or receive. Your browser keeps only small items such as your language, theme and consent choices, plus your receive code until the tab closes.",
-    "h5": "5. Advertising.",
-    "p5": "OnShare may display ads from third-party advertising partners to help cover running costs. These partners may use cookies to show and measure ads. Ads sit outside the transfer area and never access your files or text.",
-    "h6": "6. Your rights.",
-    "p6": "You can ask to access, correct or delete personal data we hold, such as form messages, or withdraw consent at any time through the Contact page. OnShare is designed to align with the GDPR and India's DPDP Act."
+    "p4": "You need no account, email or password to send or receive. Your browser keeps only small items such as your language, theme and display preferences, plus your receive code until the tab closes.",
+    "h5": "5. Your rights.",
+    "p5": "You can ask to access, correct or delete personal data we hold, such as form messages, or withdraw consent at any time through the Contact page. OnShare is designed to align with the GDPR and India's DPDP Act."
   },
   "landing": {
     "heroBadge": "100% Peer-to-Peer • Zero Cloud Storage",

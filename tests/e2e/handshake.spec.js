@@ -72,7 +72,7 @@ test.describe('Part 3 Handshake: Two-tab Receiver and Sender connection', () => 
     await receiverPage.goto('/receive');
 
     // Receiver gets 6-digit code
-    const codeDisplay = receiverPage.locator('.font-mono.select-all');
+    const codeDisplay = receiverPage.getByTestId('receive-code');
     await expect(codeDisplay).toBeVisible({ timeout: 10000 });
     await expect(codeDisplay).not.toHaveText(/------/, { timeout: 10000 });
     const formattedCode = await codeDisplay.innerText();
@@ -139,7 +139,7 @@ test.describe('Part 3 Handshake: Two-tab Receiver and Sender connection', () => 
     await receiverPage.goto('/receive');
 
     // Receiver gets code
-    const codeDisplay = receiverPage.locator('.font-mono.select-all');
+    const codeDisplay = receiverPage.getByTestId('receive-code');
     await expect(codeDisplay).toBeVisible({ timeout: 20000 });
     await expect(codeDisplay).not.toHaveText(/------/, { timeout: 20000 });
     const formattedCode = await codeDisplay.innerText();

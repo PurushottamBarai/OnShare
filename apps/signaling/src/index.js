@@ -7,6 +7,11 @@ import { OtpRoom } from './otp-room.js';
 import { Session } from './session.js';
 import { Limiter } from './limiter.js';
 import { generate6DigitCode, hashAddress, getClientIp } from './utils.js';
+import { createLogger } from './logger.js';
+import { SERVICE_CONFIG } from './constants.js';
+
+const log = createLogger('SignalingWorker');
+const { app } = SERVICE_CONFIG;
 
 function getWorkerNamespace(request, url) {
   return (
@@ -83,7 +88,7 @@ export default {
           }));
 
           if (!checkRes.ok) {
-            const err = await checkRes.json().catch(() => ({}));
+            const err = await checkRes.json().catch((parseErr) => { log.warn('Failed to parse limiter response', parseErr); return {}; });
             return Response.json(err, { status: 429 });
           }
 
@@ -101,15 +106,15 @@ export default {
           const otpKey = getOtpKey(resumeCode, namespace);
           const otpStub = env.OTP_ROOM.get(env.OTP_ROOM.idFromName(otpKey));
           const checkRes = await otpStub.fetch(new Request('http://internal/resume-check'));
-          const checkData = await checkRes.json().catch(() => ({ canResume: false }));
+          const checkData = await checkRes.json().catch((parseErr) => { log.warn('Failed to parse OTP resume response', parseErr); return { canResume: false }; });
           if (checkData.canResume) {
             selectedCode = resumeCode;
           }
         }
 
-        // Draw unique 6-digit code with up to 5 tries (TRD 4.1) if not resuming
+        // Draw unique 6-digit code with a bounded number of tries (TRD 4.1) if not resuming
         if (!selectedCode) {
-          for (let attempt = 0; attempt < 5; attempt++) {
+          for (let attempt = 0; attempt < app.codeAllocationAttempts; attempt++) {
             const candidate = generate6DigitCode();
             if (!env?.OTP_ROOM) {
               selectedCode = candidate;
@@ -119,7 +124,7 @@ export default {
             const otpKey = getOtpKey(candidate, namespace);
             const otpStub = env.OTP_ROOM.get(env.OTP_ROOM.idFromName(otpKey));
             const checkRes = await otpStub.fetch(new Request('http://internal/claim-check'));
-            const checkData = await checkRes.json().catch(() => ({ available: false }));
+            const checkData = await checkRes.json().catch((parseErr) => { log.warn('Failed to parse OTP claim response', parseErr); return { available: false }; });
 
             if (checkData.available) {
               selectedCode = candidate;
@@ -165,7 +170,7 @@ export default {
           }));
 
           if (!checkRes.ok) {
-            const err = await checkRes.json().catch(() => ({}));
+            const err = await checkRes.json().catch((parseErr) => { log.warn('Failed to parse limiter response', parseErr); return {}; });
             return Response.json(err, { status: 429 });
           }
 

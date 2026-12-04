@@ -3,6 +3,7 @@
     "send": "Odeslat",
     "receive": "Přijmout",
     "textLive": "Text Live",
+    "about": "O nás",
     "contact": "Kontakt"
   },
   "footer": {
@@ -28,8 +29,6 @@
   },
   "common": {
     "loading": "Načítání…",
-    "advertisement": "Inzerce",
-    "reservedSponsorship": "Rezervované místo pro sponzory (nerušivé)",
     "connect": "Připojit",
     "disconnect": "Odpojit",
     "cancel": "Zrušit",

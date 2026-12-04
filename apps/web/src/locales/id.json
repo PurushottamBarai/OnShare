@@ -3,6 +3,7 @@
     "send": "Kirim",
     "receive": "Terima",
     "textLive": "SMS Langsung",
+    "about": "Tentang",
     "contact": "Kontak"
   },
   "footer": {
@@ -28,8 +29,6 @@
   },
   "common": {
     "loading": "Memuat...",
-    "advertisement": "Iklan",
-    "reservedSponsorship": "Ruang Sponsor Cadangan (Non - intrusif)",
     "connect": "Sambungkan",
     "disconnect": "Putuskan",
     "cancel": "Batal",

@@ -1,10 +1,14 @@
 import * as Y from 'yjs';
+import { createLogger } from '../utils/logger.js';
+import { APP_CONFIG } from '../config.js';
+
+const log = createLogger('TextSession');
 
 const MSG_SYNC_STEP_1 = 1;
 const MSG_SYNC_STEP_2 = 2;
 const MSG_UPDATE = 3;
 
-export const MAX_TEXT_CHARACTERS = 500000;
+export const MAX_TEXT_CHARACTERS = APP_CONFIG.limits.maxTextCharacters;
 
 export class TextSession {
   constructor({ role, onTextChange, onPermissionChange }) {
@@ -83,8 +87,8 @@ export class TextSession {
             type: 'text.canEdit',
             canEdit,
           }));
-        } catch {
-          void 0;
+        } catch (err) {
+          log.warn('Failed to broadcast text edit permission', err);
         }
       }
     }
@@ -103,8 +107,8 @@ export class TextSession {
         try {
           const data = JSON.parse(event.data);
           this.handleControlMessage(data);
-        } catch {
-          void 0;
+        } catch (err) {
+          log.warn('Failed to parse text control message', err);
         }
       };
       if (typeof controlChannel.addEventListener === 'function') {
@@ -127,8 +131,8 @@ export class TextSession {
               type: 'text.canEdit',
               canEdit: this.canEdit,
             }));
-          } catch {
-            void 0;
+          } catch (err) {
+            log.warn('Failed to send initial text permission state', err);
           }
         }
       };
@@ -175,8 +179,8 @@ export class TextSession {
                 type: 'text.canEdit',
                 canEdit: this.canEdit,
               }));
-            } catch {
-              void 0;
+            } catch (err) {
+              log.warn('Failed to send text permission state after sync', err);
             }
           }
         }
@@ -210,8 +214,8 @@ export class TextSession {
       msg.set(payload, 1);
       try {
         peer.textChannel.send(msg);
-      } catch {
-        void 0;
+      } catch (err) {
+        log.warn('Failed to send text update to peer', err, { peerId });
       }
     }
   }
@@ -224,8 +228,8 @@ export class TextSession {
         msg.set(update, 1);
         try {
           peer.textChannel.send(msg);
-        } catch {
-          void 0;
+        } catch (err) {
+          log.warn('Failed to broadcast text update', err, { peerId });
         }
       }
     }
@@ -239,8 +243,8 @@ export class TextSession {
         msg.set(payload, 1);
         try {
           peer.textChannel.send(msg);
-        } catch {
-          void 0;
+        } catch (err) {
+          log.warn('Failed to send text update to sender', err);
         }
         break;
       }

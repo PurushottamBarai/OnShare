@@ -3,6 +3,7 @@
     "send": "送信",
     "receive": "受信",
     "textLive": "テキストライブ",
+    "about": "概要",
     "contact": "連絡先"
   },
   "footer": {
@@ -28,8 +29,6 @@
   },
   "common": {
     "loading": "読み込み中...",
-    "advertisement": "広告",
-    "reservedSponsorship": "予約されたスポンサーシップスペース（邪魔にならない）",
     "connect": "接続",
     "disconnect": "接続を解除",
     "cancel": "キャンセル",
@@ -53,12 +52,6 @@
     "selectValidCode": "有効な6桁のコードを入力してください。",
     "peerDisconnected": "ピアが切断されました。",
     "connectionFailed": "æ¥ç¶ã«å¤±æãã¾ããã"
-  },
-  "consent": {
-    "message": "お客様の設定を保存するために、ローカルストレージを使用しています。トラッキングクッキーは使用されません。",
-    "accept": "同意",
-    "decline": "拒否する",
-    "title": "Your Privacy on OnShare"
   },
   "howItWorks": {
     "title": "How OnShare Works",
@@ -128,9 +121,7 @@
     "h3": "3. Network Addresses and WebRTC",
     "p3": "By nature of peer-to-peer WebRTC connections, each peer browser discovers the other peer's public network address to route packets directly. Local IP addresses are masked with mDNS hostnames. If a direct link fails and TURN relay is used, encrypted packets pass through the relay server without the relay possessing decryption keys.",
     "h4": "4. No Accounts, No Cookies, No Tracking",
-    "p4": "OnShare requires no registration, email, or passwords. We do not store persistent tracking cookies or collect personally identifiable information (PII). We comply with modern privacy legislation including GDPR and India's Digital Personal Data Protection Act.",
-    "h5": "5. Contact and Inquiries",
-    "p5": "Questions regarding our privacy architecture? Visit our Contact page to reach out to us."
+    "p4": "OnShare requires no registration, email, or passwords. We do not store persistent tracking cookies or collect personally identifiable information (PII). We comply with modern privacy legislation including GDPR and India's Digital Personal Data Protection Act."
   },
   "landing": {
     "heroBadge": "100% P2P • クラウドストレージ不要",

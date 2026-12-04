@@ -3,6 +3,7 @@
     "send": "ส่ง",
     "receive": "รับ",
     "textLive": "Text Live",
+    "about": "เกี่ยวกับ",
     "contact": "ติดต่อ"
   },
   "footer": {
@@ -28,8 +29,6 @@
   },
   "common": {
     "loading": "กำลังโหลด...",
-    "advertisement": "โฆษณา",
-    "reservedSponsorship": "พื้นที่สนับสนุนที่สงวนไว้ (ไม่ล่วงล้ำ)",
     "connect": "เชื่อมต่อ",
     "disconnect": "ตัดการเชื่อมต่อ",
     "cancel": "ยกเลิก",

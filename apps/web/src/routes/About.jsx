@@ -1,7 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import AdSlot from '../components/AdSlot.jsx';
 
 export default function About() {
   const { t } = useTranslation();
@@ -27,9 +26,9 @@ export default function About() {
         </div>
       </div>
 
-      <div className="w-full max-w-4xl mx-auto px-6 py-14 sm:py-16 space-y-10 text-text-primary text-base sm:text-lg leading-relaxed">
-        <section className="bg-bg-surface p-8 sm:p-10 rounded-2xl border border-border-subtle shadow-sm space-y-4">
-          <h2 className="text-2xl sm:text-3xl font-bold text-text-primary">
+      <div className="w-full max-w-2xl mx-auto px-6 py-12 sm:py-16 space-y-8 text-text-primary text-base sm:text-lg leading-relaxed">
+        <section className="bg-bg-surface p-6 sm:p-8 rounded-xl border border-border-subtle shadow-sm space-y-3">
+          <h2 className="text-2xl font-bold text-text-primary">
             {t('aboutPage.missionTitle', 'Our Mission')}
           </h2>
           <p className="text-text-secondary text-sm sm:text-base leading-relaxed">
@@ -41,8 +40,7 @@ export default function About() {
         </section>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="bg-bg-surface p-6 sm:p-8 rounded-2xl border border-border-subtle shadow-sm space-y-3">
-            
+          <div className="bg-bg-surface p-6 sm:p-8 rounded-xl border border-border-subtle shadow-sm space-y-3">
             <h3 className="text-lg font-semibold text-text-primary">
               {t('aboutPage.principle1Title', 'Zero Cloud Storage')}
             </h3>
@@ -54,8 +52,7 @@ export default function About() {
             </p>
           </div>
 
-          <div className="bg-bg-surface p-6 sm:p-8 rounded-2xl border border-border-subtle shadow-sm space-y-3">
-            
+          <div className="bg-bg-surface p-6 sm:p-8 rounded-xl border border-border-subtle shadow-sm space-y-3">
             <h3 className="text-lg font-semibold text-text-primary">
               {t('aboutPage.principle2Title', 'No Accounts or Passwords')}
             </h3>
@@ -67,8 +64,7 @@ export default function About() {
             </p>
           </div>
 
-          <div className="bg-bg-surface p-6 sm:p-8 rounded-2xl border border-border-subtle shadow-sm space-y-3">
-            
+          <div className="bg-bg-surface p-6 sm:p-8 rounded-xl border border-border-subtle shadow-sm space-y-3">
             <h3 className="text-lg font-semibold text-text-primary">
               {t('aboutPage.principle3Title', 'High Capacity (Up to 40 GB)')}
             </h3>
@@ -80,8 +76,7 @@ export default function About() {
             </p>
           </div>
 
-          <div className="bg-bg-surface p-6 sm:p-8 rounded-2xl border border-border-subtle shadow-sm space-y-3">
-            
+          <div className="bg-bg-surface p-6 sm:p-8 rounded-xl border border-border-subtle shadow-sm space-y-3">
             <h3 className="text-lg font-semibold text-text-primary">
               {t('aboutPage.principle4Title', '1-to-1 and Broadcast Sharing')}
             </h3>
@@ -94,19 +89,19 @@ export default function About() {
           </div>
         </div>
 
-        <section className="bg-bg-surface p-8 sm:p-10 rounded-2xl border border-border-subtle shadow-sm space-y-4">
+        <section className="bg-bg-surface p-6 sm:p-8 rounded-xl border border-border-subtle shadow-sm space-y-3">
           <h2 className="text-2xl font-bold text-text-primary">
             {t('aboutPage.techTitle', 'Built on Open Web Standards')}
           </h2>
           <p className="text-text-secondary text-sm sm:text-base leading-relaxed">
             {t(
               'aboutPage.techDesc',
-              'OnShare is powered entirely by modern web standards: WebRTC DataChannels for peer-to-peer transport, Yjs CRDTs for collaborative real-time text synchronization, and ephemeral WebSockets for lightweight discovery signaling. We believe in building sustainable web tools funded ethically by non-intrusive display advertising.'
+              'OnShare is powered entirely by modern web standards: WebRTC DataChannels for peer-to-peer transport, Yjs CRDTs for collaborative real-time text synchronization, and ephemeral WebSockets for lightweight discovery signaling. We believe in building sustainable, privacy-first web tools.'
             )}
           </p>
         </section>
 
-        <div className="p-6 sm:p-8 rounded-2xl bg-accent-primary/5 border border-accent-primary/20 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="p-6 sm:p-8 rounded-xl bg-accent-primary/5 border border-accent-primary/20 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div>
             <h3 className="text-lg font-bold text-text-primary">
               {t('aboutPage.contactHeading', 'Have questions or suggestions?')}
@@ -123,7 +118,6 @@ export default function About() {
           </Link>
         </div>
 
-        <AdSlot className="mt-8" />
       </div>
     </main>
   );

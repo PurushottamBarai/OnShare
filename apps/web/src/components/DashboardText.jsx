@@ -5,6 +5,7 @@ import { TextSession, MAX_TEXT_CHARACTERS } from '../text/TextSession.js';
 import { generateDeviceLabel } from '../utils/deviceLabel.js';
 import { useTranslation } from 'react-i18next';
 import { setTransferStatus } from '../utils/transferState.js';
+import { APP_CONFIG } from '../config.js';
 
 const DashboardText = forwardRef((props, ref) => {
   const { t } = useTranslation();
@@ -134,7 +135,7 @@ const DashboardText = forwardRef((props, ref) => {
 
     client.on('error', (payload) => {
       if (payload.code === 'RATE_LIMITED') {
-        setLockoutSeconds(payload.retryAfter || 60);
+        setLockoutSeconds(payload.retryAfter || APP_CONFIG.signaling.defaultRetryAfterSeconds);
         setCodeError('Too many attempts.');
       } else {
         setCodeError(payload.message || 'Error');
@@ -155,7 +156,7 @@ const DashboardText = forwardRef((props, ref) => {
         }
         return prev - 1;
       });
-    }, 1000);
+    }, APP_CONFIG.ui.lockoutTickMs);
     return () => clearInterval(timer);
   }, [lockoutSeconds]);
 
@@ -199,7 +200,7 @@ const DashboardText = forwardRef((props, ref) => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedText(true);
-      setTimeout(() => setCopiedText(false), 2000);
+      setTimeout(() => setCopiedText(false), APP_CONFIG.ui.copiedFeedbackMs);
     } catch {
       void 0;
     }
@@ -212,7 +213,7 @@ const DashboardText = forwardRef((props, ref) => {
     a.href = url;
     a.download = `OnShare-Text-${new Date().toISOString().slice(0, 10)}.txt`;
     a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setTimeout(() => URL.revokeObjectURL(url), APP_CONFIG.transfer.objectUrlRevokeDelayMs);
   };
 
   const handleAddReceiver = (e) => {
@@ -384,7 +385,7 @@ const DashboardText = forwardRef((props, ref) => {
                   onClick={() => {
                     navigator.clipboard?.writeText(broadcastCode);
                     setCopiedCode(true);
-                    setTimeout(() => setCopiedCode(false), 2000);
+                    setTimeout(() => setCopiedCode(false), APP_CONFIG.ui.copiedFeedbackMs);
                   }}
                   className={`px-3 py-1.5 rounded font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${
                     copiedCode

@@ -1,4 +1,9 @@
 import { parseAndValidateMessage, serializeMessage } from '@onshare/protocol';
+import { createLogger } from '../utils/logger.js';
+import { APP_CONFIG } from '../config.js';
+
+const log = createLogger('SignalingClient');
+const { signaling } = APP_CONFIG;
 
 export class SignalingClient {
   constructor(options = {}) {
@@ -13,7 +18,7 @@ export class SignalingClient {
     this.iceServers = [];
 
     this.reconnectAttempts = 0;
-    this.maxReconnectAttempts = 5;
+    this.maxReconnectAttempts = signaling.maxReconnectAttempts;
     this.reconnectTimer = null;
     this.heartbeatInterval = null;
     this.missedHeartbeats = 0;
@@ -48,8 +53,8 @@ export class SignalingClient {
       handlers.forEach(fn => {
         try {
           fn(data);
-        } catch {
-          void 0;
+        } catch (err) {
+          log.error('Signaling event listener threw', err, { event });
         }
       });
     }
@@ -109,6 +114,7 @@ export class SignalingClient {
     try {
       this.socket = new WebSocket(url);
     } catch (err) {
+      log.error('Failed to open signaling socket', err, { url });
       this.emit('error', { code: 'CONNECTION_ERROR', message: err.message });
       return;
     }
@@ -122,8 +128,8 @@ export class SignalingClient {
         const raw = this.pendingMessages.shift();
         try {
           this.socket.send(raw);
-        } catch {
-          void 0;
+        } catch (err) {
+          log.warn('Failed to flush queued signaling message', err);
         }
       }
     });
@@ -140,7 +146,8 @@ export class SignalingClient {
       }
     });
 
-    this.socket.addEventListener('error', () => {
+    this.socket.addEventListener('error', (event) => {
+      log.warn('Signaling socket error', event?.message || event, { url });
       this.emit('error', { code: 'SOCKET_ERROR', message: 'WebSocket connection failed' });
     });
   }
@@ -209,6 +216,7 @@ export class SignalingClient {
           this.emit('message', msg);
       }
     } catch (err) {
+      log.error('Failed to parse signaling message', err);
       this.emit('error', { code: 'BAD_MESSAGE', message: err.message });
     }
   }
@@ -229,8 +237,8 @@ export class SignalingClient {
         const raw = this.pendingJoinMessages.shift();
         try {
           this.joinSocket.send(raw);
-        } catch {
-          void 0;
+        } catch (err) {
+          log.warn('Failed to flush queued join message', err);
         }
       }
       this.emit('joined', { sessionId, joinToken });
@@ -247,6 +255,7 @@ export class SignalingClient {
           this.emit('error', msg.payload);
         }
       } catch (err) {
+        log.error('Failed to parse join signaling message', err);
         this.emit('error', { code: 'BAD_MESSAGE', message: err.message });
       }
     });
@@ -268,7 +277,8 @@ export class SignalingClient {
       try {
         targetWs.send(raw);
         return true;
-      } catch {
+      } catch (err) {
+        log.warn('Failed to send signaling message', err, { type });
         return false;
       }
     } else if (targetWs && targetWs.readyState === 0) {
@@ -326,14 +336,14 @@ export class SignalingClient {
     this.missedHeartbeats = 0;
     this.heartbeatInterval = setInterval(() => {
       if (this.socket?.readyState === 1) {
-        if (this.missedHeartbeats >= 2) {
+        if (this.missedHeartbeats >= signaling.maxMissedHeartbeats) {
           this.socket.close();
           return;
         }
         this.missedHeartbeats++;
         this.send('ping', {});
       }
-    }, 20 * 1000);
+    }, signaling.heartbeatIntervalMs);
     if (this.heartbeatInterval?.unref) this.heartbeatInterval.unref();
   }
 
@@ -350,7 +360,10 @@ export class SignalingClient {
       return;
     }
 
-    const delay = Math.min(1000 * Math.pow(2, this.reconnectAttempts), 10000);
+    const delay = Math.min(
+      signaling.reconnectBaseDelayMs * Math.pow(2, this.reconnectAttempts),
+      signaling.reconnectMaxDelayMs
+    );
     this.reconnectAttempts++;
 
     this.reconnectTimer = setTimeout(() => {
@@ -364,8 +377,8 @@ export class SignalingClient {
   cleanSocket(ws) {
     try {
       ws.close();
-    } catch {
-      void 0;
+    } catch (err) {
+      log.debug('Failed to close signaling socket', err);
     }
   }
 

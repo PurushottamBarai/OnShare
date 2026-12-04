@@ -3,6 +3,7 @@
     "send": "Ipadala",
     "receive": "Tumanggap",
     "textLive": "Text Live",
+    "about": "Tungkol",
     "contact": "Makipag-ugnayan"
   },
   "footer": {
@@ -28,8 +29,6 @@
   },
   "common": {
     "loading": "Naglo-load...",
-    "advertisement": "Anunsyo",
-    "reservedSponsorship": "Nakareserbang Espasyo para sa Sponsorship (Hindi Nakakaabala)",
     "connect": "Ikonekta",
     "disconnect": "Idiskonekta",
     "cancel": "Kanselahin",

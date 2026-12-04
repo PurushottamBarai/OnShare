@@ -3,6 +3,7 @@
     "send": "મોકલો",
     "receive": "મેળવો",
     "textLive": "ટેક્સ્ટ લાઇવ",
+    "about": "અમારા વિશે",
     "contact": "જોડાઓ"
   },
   "footer": {
@@ -28,8 +29,6 @@
   },
   "common": {
     "loading": "લોડ થઈ રહ્યું છે",
-    "advertisement": "જાહેરાત",
-    "reservedSponsorship": "આરક્ષિત સ્પોન્સરશિપ સ્પેસ (બિન-ઘુસણખોરી)",
     "connect": "કનેક્ટ",
     "disconnect": "જોડાણ તોડી નાંખો",
     "cancel": "રદ કરો",
@@ -53,12 +52,6 @@
     "selectValidCode": "કૃપા કરીને માન્ય 6-અંકનો કોડ દાખલ કરો.",
     "peerDisconnected": "પીઅર ડિસ્કનેક્ટ થઈ ગયું.",
     "connectionFailed": "જોડાણ નિષ્ફળ."
-  },
-  "consent": {
-    "message": "અમે તમારી પસંદગીઓને સાચવવા માટે સ્થાનિક સ્ટોરેજનો ઉપયોગ કરીએ છીએ. કોઈ ટ્રેકિંગ કૂકીઝનો ઉપયોગ કરવામાં આવતો નથી.",
-    "accept": "માન્ય કરો",
-    "decline": "પડતી",
-    "title": "Your Privacy on OnShare"
   },
   "howItWorks": {
     "title": "How OnShare Works",
@@ -128,9 +121,7 @@
     "h3": "3. Network Addresses and WebRTC",
     "p3": "By nature of peer-to-peer WebRTC connections, each peer browser discovers the other peer's public network address to route packets directly. Local IP addresses are masked with mDNS hostnames. If a direct link fails and TURN relay is used, encrypted packets pass through the relay server without the relay possessing decryption keys.",
     "h4": "4. No Accounts, No Cookies, No Tracking",
-    "p4": "OnShare requires no registration, email, or passwords. We do not store persistent tracking cookies or collect personally identifiable information (PII). We comply with modern privacy legislation including GDPR and India's Digital Personal Data Protection Act.",
-    "h5": "5. Contact and Inquiries",
-    "p5": "Questions regarding our privacy architecture? Visit our Contact page to reach out to us."
+    "p4": "OnShare requires no registration, email, or passwords. We do not store persistent tracking cookies or collect personally identifiable information (PII). We comply with modern privacy legislation including GDPR and India's Digital Personal Data Protection Act."
   },
   "landing": {
     "heroBadge": "100% પીઅર-ટુ-પીઅર • ઝીરો ક્લાઉડ સ્ટોરેજ",

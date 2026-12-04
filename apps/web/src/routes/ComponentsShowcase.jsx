@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import StatusPill from '../components/StatusPill.jsx';
 import DeviceLabelChip from '../components/DeviceLabelChip.jsx';
 import LockoutBanner from '../components/LockoutBanner.jsx';
-import AdSlot from '../components/AdSlot.jsx';
 
 export default function ComponentsShowcase() {
   const [lockoutCountdown, setLockoutCountdown] = useState(45);
@@ -66,15 +65,6 @@ export default function ComponentsShowcase() {
             onRetry={() => setLockoutCountdown(60)}
           />
         </div>
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="text-h2 text-text-primary">4. Reserved Ad Slot (AD-1)</h2>
-        <p className="text-helper text-text-secondary">
-          Neutral frame distinct from bg.elevated with &quot;Advertisement&quot; label, strictly preserving layout stability.
-        </p>
-
-        <AdSlot />
       </section>
     </div>
   );

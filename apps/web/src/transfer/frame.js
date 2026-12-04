@@ -1,5 +1,7 @@
+import { APP_CONFIG } from '../config.js';
+
 export const FRAME_HEADER_SIZE = 12;
-export const DEFAULT_CHUNK_SIZE = 64 * 1024;
+export const DEFAULT_CHUNK_SIZE = APP_CONFIG.transfer.chunkSize;
 export const FLAG_FINAL_FRAME = 0x01;
 
 export function encodeFrame(payload, offset = 0, isFinal = false) {

@@ -3,6 +3,7 @@
     "send": "Verzenden",
     "receive": "Ontvangen",
     "textLive": "Tekst live",
+    "about": "Over ons",
     "contact": "Contact"
   },
   "footer": {
@@ -28,8 +29,6 @@
   },
   "common": {
     "loading": "Aan het laden...",
-    "advertisement": "Advertentie",
-    "reservedSponsorship": "Gereserveerde sponsorruimte (niet opdringerig)",
     "connect": "Verbinden",
     "disconnect": "Verbinding verbreken",
     "cancel": "Annuleren",

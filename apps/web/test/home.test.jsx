@@ -7,7 +7,6 @@ import ComponentsShowcase from '../src/routes/ComponentsShowcase.jsx';
 import StatusPill from '../src/components/StatusPill.jsx';
 import DeviceLabelChip from '../src/components/DeviceLabelChip.jsx';
 import LockoutBanner from '../src/components/LockoutBanner.jsx';
-import AdSlot from '../src/components/AdSlot.jsx';
 
 describe('Home Screen & Shared UI Components (UI Brief sections 3 & 4.1)', () => {
   it('renders Home screen dashboard container and tab navigation', () => {
@@ -74,15 +73,6 @@ describe('Home Screen & Shared UI Components (UI Brief sections 3 & 4.1)', () =>
       expect(screen.getByTestId('lockout-banner')).toBeDefined();
       expect(screen.getByText('Too many failed code attempts.')).toBeDefined();
       expect(screen.getByText('42s')).toBeDefined();
-    });
-  });
-
-  describe('AdSlot Component', () => {
-    it('renders advertisement slot with reserved height and label (AD-1)', () => {
-      render(<AdSlot height="120px" />);
-      const ad = screen.getByTestId('ad-slot');
-      expect(ad).toBeDefined();
-      expect(screen.getByText('Advertisement')).toBeDefined();
     });
   });
 

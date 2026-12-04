@@ -6,6 +6,7 @@ import { SenderPipeline, generateZipFilename } from '../transfer/senderPipeline.
 import LockoutBanner from './LockoutBanner.jsx';
 import { useTranslation } from 'react-i18next';
 import { setTransferStatus } from '../utils/transferState.js';
+import { APP_CONFIG } from '../config.js';
 
 function formatBytes(bytes) {
   if (!bytes || bytes === 0) return '0 B';
@@ -15,8 +16,8 @@ function formatBytes(bytes) {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 }
 
-export const MAX_SINGLE_FILE_BYTES = 40 * 1024 * 1024 * 1024;
-export const MAX_ZIP_TOTAL_BYTES = 4 * 1024 * 1024 * 1024;
+export const MAX_SINGLE_FILE_BYTES = APP_CONFIG.limits.maxSingleFileBytes;
+export const MAX_ZIP_TOTAL_BYTES = APP_CONFIG.limits.maxZipTotalBytes;
 
 export default function DashboardSend() {
   const { t } = useTranslation();
@@ -162,7 +163,7 @@ export default function DashboardSend() {
 
     client.on('error', (payload) => {
       if (payload.code === 'RATE_LIMITED') {
-        const wait = payload.retryAfter || 60;
+        const wait = payload.retryAfter || APP_CONFIG.signaling.defaultRetryAfterSeconds;
         setLockoutSeconds(wait);
         setCodeError('Too many failed code attempts.');
       } else {
@@ -184,7 +185,7 @@ export default function DashboardSend() {
         }
         return prev - 1;
       });
-    }, 1000);
+    }, APP_CONFIG.ui.lockoutTickMs);
     return () => clearInterval(timer);
   }, [lockoutSeconds]);
 
@@ -559,7 +560,7 @@ export default function DashboardSend() {
                   onClick={() => {
                     navigator.clipboard?.writeText(broadcastCode);
                     setCopiedCode(true);
-                    setTimeout(() => setCopiedCode(false), 2000);
+                    setTimeout(() => setCopiedCode(false), APP_CONFIG.ui.copiedFeedbackMs);
                   }}
                   className={`px-3 py-1.5 rounded font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${
                     copiedCode

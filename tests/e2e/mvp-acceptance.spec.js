@@ -68,7 +68,7 @@ test.describe('PRD Section 12: MVP Acceptance Criteria', () => {
       const ctx = await browser.newContext();
       const page = await ctx.newPage();
       await page.goto('/receive');
-      const codeDisplay = page.locator('.text-4xl.font-mono');
+      const codeDisplay = page.getByTestId('receive-code');
       await expect(codeDisplay).toBeVisible({ timeout: 10000 });
       await expect(codeDisplay).not.toHaveText(/------/, { timeout: 10000 });
       const code = (await codeDisplay.innerText()).replace(/\s+/g, '');
@@ -114,7 +114,7 @@ test.describe('PRD Section 12: MVP Acceptance Criteria', () => {
     const receiverPage = await receiverContext.newPage();
     await receiverPage.goto('/receive');
 
-    const codeDisplay = receiverPage.locator('.text-4xl.font-mono');
+    const codeDisplay = receiverPage.getByTestId('receive-code');
     await expect(codeDisplay).toBeVisible({ timeout: 10000 });
     await expect(codeDisplay).not.toHaveText(/------/, { timeout: 10000 });
 
@@ -155,7 +155,7 @@ test.describe('PRD Section 12: MVP Acceptance Criteria', () => {
     const receiverPage = await receiverContext.newPage();
     await receiverPage.goto('/receive');
 
-    const codeDisplay = receiverPage.locator('.text-4xl.font-mono');
+    const codeDisplay = receiverPage.getByTestId('receive-code');
     await expect(codeDisplay).toBeVisible({ timeout: 10000 });
     await expect(codeDisplay).not.toHaveText(/------/, { timeout: 10000 });
     const code = (await codeDisplay.innerText()).replace(/\s+/g, '');
@@ -214,7 +214,7 @@ test.describe('PRD Section 12: MVP Acceptance Criteria', () => {
       const page = await ctx.newPage();
       await page.goto('/receive');
 
-      const codeDisplay = page.locator('.text-4xl.font-mono');
+      const codeDisplay = page.getByTestId('receive-code');
       await expect(codeDisplay).toBeVisible({ timeout: 10000 });
       await expect(codeDisplay).not.toHaveText(/------/, { timeout: 10000 });
       const code = (await codeDisplay.innerText()).replace(/\s+/g, '');
@@ -284,7 +284,7 @@ test.describe('PRD Section 12: MVP Acceptance Criteria', () => {
     const receiverPage = await receiverContext.newPage();
     await receiverPage.goto('/receive');
 
-    const codeDisplay = receiverPage.locator('.text-4xl.font-mono');
+    const codeDisplay = receiverPage.getByTestId('receive-code');
     await expect(codeDisplay).toBeVisible({ timeout: 10000 });
     await expect(codeDisplay).not.toHaveText(/------/, { timeout: 10000 });
     const code = (await codeDisplay.innerText()).replace(/\s+/g, '');
@@ -312,7 +312,7 @@ test.describe('PRD Section 12: MVP Acceptance Criteria', () => {
 
     // Transfer completes successfully
     await expect(receiverPage.locator('text=Transfer Complete')).toBeVisible({ timeout: 30000 });
-    await expect(senderPage.locator('text=100%')).toBeVisible({ timeout: 30000 });
+    await expect(senderPage.getByText('100%', { exact: true })).toBeVisible({ timeout: 30000 });
 
     await receiverContext.close();
     await senderContext.close();

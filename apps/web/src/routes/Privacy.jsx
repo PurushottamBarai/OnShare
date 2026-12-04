@@ -31,20 +31,13 @@ export default function Privacy() {
       title: t('privacyPage.h4', '4. No account, and limited storage.'),
       desc: t(
         'privacyPage.p4',
-        'You need no account, email or password to send or receive. Your browser keeps only small items such as your language, theme and consent choices, plus your receive code until the tab closes.'
+        'You need no account, email or password to send or receive. Your browser keeps only small items such as your language, theme and display preferences, plus your receive code until the tab closes.'
       ),
     },
     {
-      title: t('privacyPage.h5', '5. Advertising.'),
+      title: t('privacyPage.h5', '5. Your rights.'),
       desc: t(
         'privacyPage.p5',
-        'OnShare may display ads from third-party advertising partners to help cover running costs. These partners may use cookies to show and measure ads. Ads sit outside the transfer area and never access your files or text.'
-      ),
-    },
-    {
-      title: t('privacyPage.h6', '6. Your rights.'),
-      desc: t(
-        'privacyPage.p6',
         "You can ask to access, correct or delete personal data we hold, such as form messages, or withdraw consent at any time through the Contact page. OnShare is designed to align with the GDPR and India's DPDP Act."
       ),
       hasContactLink: true,

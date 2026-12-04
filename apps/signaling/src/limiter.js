@@ -2,6 +2,11 @@
  * Limiter Durable Object (TRD Section 4.2 & 5.1)
  * Tracks rate limits and failed attempts per hashed network address
  */
+import { createLogger } from './logger.js';
+import { SERVICE_CONFIG } from './constants.js';
+
+const log = createLogger('Limiter');
+const { rateLimit } = SERVICE_CONFIG;
 
 export class Limiter {
   constructor(state, env) {
@@ -21,13 +26,13 @@ export class Limiter {
     const now = Date.now();
 
     // Clean up expired entries (10 min window)
-    const tenMinAgo = now - 10 * 60 * 1000;
+    const tenMinAgo = now - rateLimit.windowMs;
     this.failedAttempts = this.failedAttempts.filter(t => t > tenMinAgo);
     this.createdCodes = this.createdCodes.filter(t => t > tenMinAgo);
     this.createdSessions = this.createdSessions.filter(t => t > tenMinAgo);
 
     if (url.pathname === '/check') {
-      const { action } = await request.json().catch(() => ({}));
+      const { action } = await request.json().catch((err) => { log.debug('Failed to parse limiter check body; using empty object', err); return {}; });
 
       // Check active lockout
       if (this.lockedUntil > now) {
@@ -40,7 +45,7 @@ export class Limiter {
       }
 
       // Check failed attempts (max 200 per 10 min)
-      if (this.failedAttempts.length >= 200) {
+      if (this.failedAttempts.length >= rateLimit.maxFailures) {
         this.applyLockout(now);
         const retryAfter = Math.ceil((this.lockedUntil - now) / 1000);
         return Response.json({
@@ -51,21 +56,21 @@ export class Limiter {
       }
 
       // Check creation quotas (max 3000 per 10 min)
-      if (action === 'create_code' && this.createdCodes.length >= 3000) {
+      if (action === 'create_code' && this.createdCodes.length >= rateLimit.maxCreationsPerWindow) {
         return Response.json({
           allowed: false,
           error: 'RATE_LIMITED',
           message: 'Code creation rate limit exceeded',
-          retryAfter: 60,
+          retryAfter: rateLimit.quotaRetryAfterSeconds,
         }, { status: 429 });
       }
 
-      if (action === 'create_session' && this.createdSessions.length >= 3000) {
+      if (action === 'create_session' && this.createdSessions.length >= rateLimit.maxCreationsPerWindow) {
         return Response.json({
           allowed: false,
           error: 'RATE_LIMITED',
           message: 'Session creation rate limit exceeded',
-          retryAfter: 60,
+          retryAfter: rateLimit.quotaRetryAfterSeconds,
         }, { status: 429 });
       }
 
@@ -73,10 +78,10 @@ export class Limiter {
     }
 
     if (url.pathname === '/record') {
-      const { type } = await request.json().catch(() => ({}));
+      const { type } = await request.json().catch((err) => { log.debug('Failed to parse limiter record body; using empty object', err); return {}; });
       if (type === 'failure') {
         this.failedAttempts.push(now);
-        if (this.failedAttempts.length >= 200) {
+        if (this.failedAttempts.length >= rateLimit.maxFailures) {
           this.applyLockout(now);
         }
       } else if (type === 'create_code') {
@@ -102,7 +107,7 @@ export class Limiter {
   applyLockout(now) {
     this.lockoutCount++;
     // Escalating lockout: 1 min, 5 min, 15 min...
-    const durations = [60 * 1000, 5 * 60 * 1000, 15 * 60 * 1000];
+    const durations = rateLimit.lockoutDurationsMs;
     const duration = durations[Math.min(this.lockoutCount - 1, durations.length - 1)];
     this.lockedUntil = now + duration;
   }

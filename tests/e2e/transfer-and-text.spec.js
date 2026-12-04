@@ -51,7 +51,7 @@ test.describe('Part 4: WebRTC File Transfer & Live Text Sharing', () => {
     const receiverPage = await receiverContext.newPage();
     await receiverPage.goto('/receive');
 
-    const codeDisplay = receiverPage.locator('.text-4xl.font-mono');
+    const codeDisplay = receiverPage.getByTestId('receive-code');
     await expect(codeDisplay).toBeVisible({ timeout: 10000 });
     // Wait until code is generated (not '------')
     await expect(codeDisplay).not.toHaveText(/------/, { timeout: 10000 });
@@ -91,7 +91,7 @@ test.describe('Part 4: WebRTC File Transfer & Live Text Sharing', () => {
     await expect(receiverPage.locator('text=Transfer Complete')).toBeVisible({ timeout: 15000 });
 
     // Sender's status updates to 100%
-    await expect(senderPage.locator('text=100%')).toBeVisible({ timeout: 15000 });
+    await expect(senderPage.getByText('100%', { exact: true })).toBeVisible({ timeout: 15000 });
 
     await receiverContext.close();
     await senderContext.close();
@@ -103,7 +103,7 @@ test.describe('Part 4: WebRTC File Transfer & Live Text Sharing', () => {
     const receiverPage = await receiverContext.newPage();
     await receiverPage.goto('/receive');
 
-    const codeDisplay = receiverPage.locator('.text-4xl.font-mono');
+    const codeDisplay = receiverPage.getByTestId('receive-code');
     await expect(codeDisplay).toBeVisible({ timeout: 10000 });
     await expect(codeDisplay).not.toHaveText(/------/, { timeout: 10000 });
     const code = (await codeDisplay.innerText()).replace(/\s+/g, '');
@@ -148,7 +148,7 @@ test.describe('Part 4: WebRTC File Transfer & Live Text Sharing', () => {
     await expect(receiverPage.locator('text=Transfer Complete')).toBeVisible({ timeout: 15000 });
 
     // Sender's status updates to 100%
-    await expect(senderPage.locator('text=100%')).toBeVisible({ timeout: 15000 });
+    await expect(senderPage.getByText('100%', { exact: true })).toBeVisible({ timeout: 15000 });
 
     await receiverContext.close();
     await senderContext.close();
@@ -160,7 +160,7 @@ test.describe('Part 4: WebRTC File Transfer & Live Text Sharing', () => {
     const receiverPage = await receiverContext.newPage();
     await receiverPage.goto('/receive');
 
-    const codeDisplay = receiverPage.locator('.text-4xl.font-mono');
+    const codeDisplay = receiverPage.getByTestId('receive-code');
     await expect(codeDisplay).toBeVisible({ timeout: 10000 });
     await expect(codeDisplay).not.toHaveText(/------/, { timeout: 10000 });
     const code = (await codeDisplay.innerText()).replace(/\s+/g, '');

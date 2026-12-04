@@ -1,6 +1,11 @@
 import { parseAndValidateMessage, ERROR_CODES } from '@onshare/protocol';
 import { sendWsMessage, createWebSocketResponse, generate6DigitCode } from './utils.js';
 import { generateIceServers } from './turn.js';
+import { createLogger } from './logger.js';
+import { MINUTE_MS, SERVICE_CONFIG } from './constants.js';
+
+const log = createLogger('Session');
+const { session } = SERVICE_CONFIG;
 
 /**
  * Session Durable Object (TRD Section 4.3, 4.4, 5.1)
@@ -26,11 +31,11 @@ export class Session {
     this.sessionLockoutUntil = 0;
 
     // Caps
-    this.maxReceivers = 10; // Default cap 10, hard cap 20 (TRD 4.2)
-    this.maxBroadcastReceivers = 50; // Broadcast max 50 receivers
+    this.maxReceivers = session.maxReceivers; // Default cap 10, hard cap 20 (TRD 4.2)
+    this.maxBroadcastReceivers = session.maxBroadcastReceivers; // Broadcast max 50 receivers
 
     // Timers
-    this.validityMinutes = 60; // Default 60 minutes
+    this.validityMinutes = session.defaultValidityMinutes; // Default 60 minutes
     this.sessionTimeout = null;
     this.senderGraceTimeout = null;
     this.safetyTimeout = null;
@@ -61,7 +66,10 @@ export class Session {
 
     // Internal HTTP endpoint: Broadcast receiver joined via OTP room
     if (url.pathname === '/join-broadcast-receiver') {
-      const body = await request.json().catch(() => ({}));
+      const body = await request.json().catch((err) => {
+        log.debug('Failed to parse session request body; using empty object', err);
+        return {};
+      });
       const { receiverId, joinToken } = body;
       if (!receiverId || !joinToken) {
         return Response.json({ success: false, error: 'Missing receiverId or joinToken' }, { status: 400 });
@@ -71,7 +79,10 @@ export class Session {
       }
       if (this.receivers.size >= this.maxBroadcastReceivers) {
         await this.expireBroadcastCode();
-        return Response.json({ success: false, error: 'Broadcast session full (max 50 receivers reached)' }, { status: 429 });
+        return Response.json({
+          success: false,
+          error: `Broadcast session full (max ${this.maxBroadcastReceivers} receivers reached)`,
+        }, { status: 429 });
       }
       const now = Date.now();
       this.receivers.set(receiverId, {
@@ -165,10 +176,10 @@ export class Session {
 
       // Parse optional validity & mode from query
       const validityParam = Number(url.searchParams.get('validity'));
-      if (validityParam && [2, 5, 10, 30, 60].includes(validityParam)) {
+      if (validityParam && session.validityOptions.includes(validityParam)) {
         this.validityMinutes = validityParam;
       }
-      this.joiningExpiresAt = Date.now() + this.validityMinutes * 60 * 1000;
+      this.joiningExpiresAt = Date.now() + this.validityMinutes * MINUTE_MS;
       const modeParam = url.searchParams.get('mode');
       if (modeParam === 'text' || modeParam === 'files') {
         this.mode = modeParam;
@@ -178,7 +189,7 @@ export class Session {
       if (this.sessionTimeout) clearTimeout(this.sessionTimeout);
       this.sessionTimeout = setTimeout(() => {
         this.handleJoiningTimeout();
-      }, this.validityMinutes * 60 * 1000);
+      }, this.validityMinutes * MINUTE_MS);
       this.sessionTimeout.unref();
     }
 
@@ -187,6 +198,7 @@ export class Session {
         const msg = parseAndValidateMessage(event.data);
         await this.handleSenderMessage(msg, serverWs);
       } catch (err) {
+        log.warn('Failed to handle sender message', err, { sessionId: this.sessionId });
         sendWsMessage(serverWs, 'error', {
           code: ERROR_CODES.BAD_MESSAGE,
           message: err.message || 'Malformed message',
@@ -213,7 +225,7 @@ export class Session {
           if (!this.senderSocket) {
             this.closeSession('sender_left');
           }
-        }, 60 * 1000);
+        }, session.senderGraceMs);
         this.senderGraceTimeout.unref();
       }
     });
@@ -290,8 +302,8 @@ export class Session {
             });
             try {
               receiver.socket.close();
-            } catch {
-              // ignore
+            } catch (err) {
+              log.debug('Failed to close removed receiver socket', err, { receiverId });
             }
           }
           this.receivers.delete(receiverId);
@@ -325,7 +337,7 @@ export class Session {
     }
 
     // 2. Check failed code rate limit: max 5 per minute per session (TRD 4.2)
-    const oneMinAgo = now - 60 * 1000;
+    const oneMinAgo = now - session.failedCodeWindowMs;
     this.failedCodeAttempts = this.failedCodeAttempts.filter(t => t > oneMinAgo);
 
     if (this.sessionLockoutUntil > now) {
@@ -338,12 +350,12 @@ export class Session {
       return;
     }
 
-    if (this.failedCodeAttempts.length >= 5) {
-      this.sessionLockoutUntil = now + 60 * 1000; // 1-minute lockout
+    if (this.failedCodeAttempts.length >= session.maxFailedCodeAttempts) {
+      this.sessionLockoutUntil = now + session.failedCodeLockoutMs; // 1-minute lockout
       sendWsMessage(this.senderSocket, 'error', {
         code: ERROR_CODES.RATE_LIMITED,
-        message: 'Too many failed code attempts. Please wait 60 seconds.',
-        retryAfter: 60,
+        message: `Too many failed code attempts. Please wait ${session.failedCodeRetryAfterSeconds} seconds.`,
+        retryAfter: session.failedCodeRetryAfterSeconds,
       }, msgId);
       return;
     }
@@ -382,16 +394,19 @@ export class Session {
       }),
     }));
 
-    const result = await consumeResponse.json().catch(() => ({}));
+    const result = await consumeResponse.json().catch((err) => {
+      log.warn('Failed to parse OTP consume response', err, { sessionId: this.sessionId });
+      return {};
+    });
 
     if (!consumeResponse.ok || !result.success) {
       this.failedCodeAttempts.push(now);
-      if (this.failedCodeAttempts.length >= 5) {
-        this.sessionLockoutUntil = now + 60 * 1000;
+      if (this.failedCodeAttempts.length >= session.maxFailedCodeAttempts) {
+        this.sessionLockoutUntil = now + session.failedCodeLockoutMs;
         sendWsMessage(this.senderSocket, 'error', {
           code: ERROR_CODES.RATE_LIMITED,
           message: 'Too many failed code attempts. Session locked temporarily.',
-          retryAfter: 60,
+          retryAfter: session.failedCodeRetryAfterSeconds,
         }, msgId);
         return;
       }
@@ -437,7 +452,7 @@ export class Session {
 
     const code = generate6DigitCode();
     const iceServers = await generateIceServers(this.sessionId, this.env);
-    const expiresAt = Date.now() + (this.validityMinutes || 60) * 60 * 1000;
+    const expiresAt = Date.now() + (this.validityMinutes || session.defaultValidityMinutes) * MINUTE_MS;
 
     const namespace = this.workerNamespace || 'default';
     const otpKey = namespace !== 'default' ? `${namespace}:${code}` : code;
@@ -537,6 +552,10 @@ export class Session {
             }, msg.id);
         }
       } catch (err) {
+        log.warn('Failed to handle receiver message', err, {
+          sessionId: this.sessionId,
+          receiverId: matchedReceiverId,
+        });
         sendWsMessage(serverWs, 'error', {
           code: ERROR_CODES.BAD_MESSAGE,
           message: err.message || 'Malformed message',
@@ -581,8 +600,11 @@ export class Session {
       try {
         const otpStub = this.env.OTP_ROOM.get(this.env.OTP_ROOM.idFromName(otpKey));
         await otpStub.fetch(new Request('http://internal/expire', { method: 'POST' }));
-      } catch {
-        // ignore
+      } catch (err) {
+        log.warn('Failed to expire broadcast OTP room', err, {
+          sessionId: this.sessionId,
+          broadcastCode: this.broadcastCode,
+        });
       }
       this.broadcastCode = null;
     }
@@ -616,7 +638,7 @@ export class Session {
       if (this.safetyTimeout) clearTimeout(this.safetyTimeout);
       this.safetyTimeout = setTimeout(() => {
         this.closeSession('session_expired');
-      }, 120 * 60 * 1000);
+      }, session.safetyBackstopMs);
       this.safetyTimeout?.unref?.();
     } else {
       this.closeSession('session_expired');
@@ -644,8 +666,8 @@ export class Session {
       sendWsMessage(this.senderSocket, 'session.closed', { reason });
       try {
         this.senderSocket.close();
-      } catch {
-        // ignore
+      } catch (err) {
+        log.debug('Failed to close sender socket', err, { sessionId: this.sessionId });
       }
       this.senderSocket = null;
     }
@@ -656,8 +678,10 @@ export class Session {
         sendWsMessage(entry.socket, 'session.closed', { reason });
         try {
           entry.socket.close();
-        } catch {
-          // ignore
+        } catch (err) {
+          log.debug('Failed to close receiver socket during session close', err, {
+            sessionId: this.sessionId,
+          });
         }
       }
     }
