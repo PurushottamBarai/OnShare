@@ -7,6 +7,7 @@ const log = createLogger('Feedback');
 export default function Feedback() {
   const { t } = useTranslation();
   const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState(null);
@@ -24,11 +25,12 @@ export default function Feedback() {
       const res = await fetch('/api/feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name.trim(), message: message.trim() }),
+        body: JSON.stringify({ name: name.trim(), email: email.trim(), message: message.trim() }),
       });
       if (!res.ok) throw new Error('Feedback request failed');
       setStatus('success');
       setName('');
+      setEmail('');
       setMessage('');
     } catch (err) {
       log.error('Failed to submit feedback', err);
@@ -110,6 +112,26 @@ export default function Feedback() {
                   placeholder={t('feedbackPage.yourNamePlaceholder')}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
+                  disabled={loading}
+                  className="w-full px-4 py-3 bg-bg-elevated text-text-primary rounded-button border border-border-subtle focus:outline-none focus:border-accent-primary text-sm"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="feedback-email"
+                  className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-2"
+                >
+                  {t('feedbackPage.yourEmail', 'Your Email (optional)')}
+                </label>
+                <input
+                  id="feedback-email"
+                  type="email"
+                  maxLength={120}
+                  autoComplete="email"
+                  placeholder={t('feedbackPage.yourEmailPlaceholder', 'you@example.com')}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
                   disabled={loading}
                   className="w-full px-4 py-3 bg-bg-elevated text-text-primary rounded-button border border-border-subtle focus:outline-none focus:border-accent-primary text-sm"
                 />

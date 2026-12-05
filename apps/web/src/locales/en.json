@@ -119,6 +119,8 @@
     "networkError": "Network error. Please check your connection and try again.",
     "yourName": "Your Name",
     "yourNamePlaceholder": "e.g. Alex",
+    "yourEmail": "Your Email (optional)",
+    "yourEmailPlaceholder": "you@example.com",
     "yourMessage": "Your Message / Feedback",
     "yourMessagePlaceholder": "Tell us what you like, what is broken, or features you would like to see...",
     "sending": "Sending...",
