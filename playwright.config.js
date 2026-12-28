@@ -26,6 +26,7 @@ export default defineConfig({
   webServer: [
     {
       command: 'node apps/signaling/src/server.js',
+      env: { NODE_ENV: 'test' },
       port: 8787,
       reuseExistingServer: !process.env.CI,
       timeout: 60000,

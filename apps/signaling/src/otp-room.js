@@ -1,5 +1,5 @@
 import { parseAndValidateMessage, ERROR_CODES } from '@onshare/protocol';
-import { sendWsMessage, createWebSocketResponse } from './utils.js';
+import { sendWsMessage, createWebSocketResponse, lookup } from './utils.js';
 import { createLogger } from './logger.js';
 import { SERVICE_CONFIG } from './constants.js';
 
@@ -28,35 +28,42 @@ export class OtpRoom {
     this.isBroadcast = false;
     this.broadcastSessionId = null;
     this.broadcastIceServers = [];
-    this.workerNamespace = (typeof process !== 'undefined' && process.env?.TEST_WORKER_INDEX) || 'default';
+    this.workerNamespace = 'default';
+  }
+
+  canEvict(now) {
+    return ['CANCELLED', 'EXPIRED', 'MATCHED'].includes(this.roomState) || now >= this.expiresAt;
+  }
+
+  dispose() {
+    clearTimeout(this.expiryTimeout);
+    clearTimeout(this.disconnectTimeout);
+    this.roomState = 'EXPIRED';
+    this.receiverSocket?.close();
+    this.receiverSocket = null;
+  }
+
+  claim(code) {
+    if (this.expiresAt > Date.now() && !['EXPIRED', 'CANCELLED', 'IDLE'].includes(this.roomState)) return false;
+    clearTimeout(this.expiryTimeout);
+    clearTimeout(this.disconnectTimeout);
+    const old = this.receiverSocket;
+    this.receiverSocket = null;
+    old?.close();
+    this.receiverId = this.resumeToken = this.broadcastSessionId = null;
+    this.broadcastIceServers = [];
+    this.isBroadcast = false;
+    this.code = code;
+    this.roomState = 'WAITING';
+    return true;
   }
 
   async fetch(request) {
     const url = new URL(request.url);
 
-    // 1. Internal HTTP endpoint: Check if code is available for allocation
-    if (url.pathname === '/claim-check') {
-      const now = Date.now();
-      const isAvailable = (
-        this.roomState === 'IDLE' ||
-        this.roomState === 'CANCELLED' ||
-        this.roomState === 'EXPIRED' ||
-        (this.expiresAt && now > this.expiresAt)
-      );
-      return Response.json({ available: isAvailable });
-    }
-
-    // 1b. Internal HTTP endpoint: Check if code can be resumed
-    if (url.pathname === '/resume-check') {
-      const now = Date.now();
-      const canResume = (
-        (this.roomState === 'WAITING' || this.roomState === 'IDLE' || this.roomState === 'DISCONNECTED') &&
-        (this.expiresAt ? now < this.expiresAt : true)
-      );
-      return Response.json({ canResume, expiresAt: this.expiresAt });
-    }
-
     if (url.pathname === '/expire') {
+      const owner = request.headers.get('x-owner');
+      if (owner && owner !== this.broadcastSessionId) return new Response(null, { status: 409 });
       this.roomState = 'EXPIRED';
       this.expiresAt = Date.now() - 1000;
       if (this.receiverSocket) {
@@ -71,6 +78,7 @@ export class OtpRoom {
     // 1c. Internal HTTP endpoint: Register broadcast room created by sender
     if (url.pathname === '/register-broadcast') {
       const body = await request.json().catch((err) => { log.debug('Failed to parse OTP request body; using empty object', err); return {}; });
+      if (!this.claim(body.code)) return new Response(null, { status: 409 });
       this.isBroadcast = true;
       this.code = body.code;
       this.broadcastSessionId = body.sessionId;
@@ -81,7 +89,10 @@ export class OtpRoom {
     }
 
     // 2. Internal HTTP endpoint: Session consumes code
-    if (url.pathname === '/consume') {
+    if (url.pathname === '/consume' || url.pathname === '/join-broadcast') {
+      // Read first so there is no yield between the live checks and MATCHED.
+      const broadcast = url.pathname === '/join-broadcast';
+      const body = broadcast ? {} : await request.json().catch(() => ({}));
       const now = Date.now();
 
       if (this.roomState === 'EXPIRED' || (this.expiresAt && now > this.expiresAt)) {
@@ -99,7 +110,10 @@ export class OtpRoom {
         }, { status: 410 });
       }
 
-      if (this.isBroadcast) {
+      if (broadcast !== this.isBroadcast || this.roomState !== 'WAITING') {
+        return Response.json({ success: false, error: ERROR_CODES.OTP_INVALID }, { status: 400 });
+      }
+      if (broadcast) {
         // Multi-use broadcast code: generate a new joinToken and receiverId each time
         const joinToken = crypto.randomUUID();
         const receiverId = `recv_${crypto.randomUUID().slice(0, 8)}`;
@@ -121,7 +135,6 @@ export class OtpRoom {
         }, { status: 400 });
       }
 
-      const body = await request.json().catch((err) => { log.debug('Failed to parse OTP request body; using empty object', err); return {}; });
       const { sessionId, iceServers } = body;
 
       if (!sessionId) {
@@ -167,6 +180,15 @@ export class OtpRoom {
   handleReceiverWebSocket(request) {
     const url = new URL(request.url);
     const code = url.searchParams.get('code') || this.code;
+    const resuming = url.searchParams.has('resumeCode');
+    if (resuming) {
+      if (this.isBroadcast || !['WAITING', 'DISCONNECTED'].includes(this.roomState) ||
+          this.expiresAt <= Date.now() || !this.resumeToken || this.resumeToken !== url.searchParams.get('resumeToken')) {
+        return new Response('Invalid resume token', { status: 401 });
+      }
+    } else if (!this.claim(code)) {
+      return new Response('Occupied', { status: 409 });
+    }
     const ns = url.searchParams.get('workerNamespace');
     if (ns) this.workerNamespace = ns;
 
@@ -188,30 +210,31 @@ export class OtpRoom {
       server.accept();
     }
 
-    this.setupReceiverSocket(server, code);
+    this.setupReceiverSocket(server, code, resuming, url.searchParams.get('limiterKey'));
 
     return createWebSocketResponse(client);
   }
 
-  setupReceiverSocket(serverWs, code) {
+  setupReceiverSocket(serverWs, code, isResuming, limiterKey) {
     if (this.disconnectTimeout) {
       clearTimeout(this.disconnectTimeout);
       this.disconnectTimeout = null;
     }
 
     // If there was an existing receiver socket, clean it up
-    if (this.receiverSocket && this.receiverSocket !== serverWs) {
+    const previous = this.receiverSocket;
+    this.receiverSocket = serverWs;
+    if (previous && previous !== serverWs) {
       try {
-        this.receiverSocket.close();
+        previous.close();
       } catch (err) {
         log.debug('Failed to close previous receiver socket', err);
       }
     }
 
     const now = Date.now();
-    const isResuming = (this.code === code && this.expiresAt > now);
+    if (!isResuming) this.resumeToken = crypto.randomUUID();
 
-    this.receiverSocket = serverWs;
     this.code = code;
     this.roomState = 'WAITING';
     if (!this.receiverId || !isResuming) {
@@ -226,6 +249,7 @@ export class OtpRoom {
     // Send receiver.created
     sendWsMessage(serverWs, 'receiver.created', {
       code: this.code,
+      resumeToken: this.resumeToken,
       expiresAt: this.expiresAt,
     });
 
@@ -250,8 +274,12 @@ export class OtpRoom {
     }, remainingMs);
     this.expiryTimeout?.unref?.();
 
+    let attempts = [];
+    let joining = false;
     serverWs.addEventListener('message', async (event) => {
+      let ownsJoin = false;
       try {
+        if (serverWs !== this.receiverSocket) return;
         const msg = parseAndValidateMessage(event.data);
 
         switch (msg.type) {
@@ -278,17 +306,27 @@ export class OtpRoom {
 
           case 'receiver.joinCode': {
             const targetCode = msg.payload?.code;
-            if (!targetCode) {
-              sendWsMessage(serverWs, 'error', {
-                code: ERROR_CODES.BAD_MESSAGE,
-                message: 'Missing code',
-              }, msg.id);
+            const now = Date.now();
+            const limits = SERVICE_CONFIG.session;
+            attempts = attempts.filter(t => t > now - limits.failedCodeWindowMs);
+            if (joining || attempts.length >= limits.maxFailedCodeAttempts) {
+              sendWsMessage(serverWs, 'error', { code: ERROR_CODES.RATE_LIMITED, message: 'Too many attempts' }, msg.id);
               break;
             }
-
+            if (this.roomState !== 'WAITING' || now >= this.expiresAt) break;
+            attempts.push(now);
+            ownsJoin = joining = true;
+            const limiter = this.env.LIMITER.get(this.env.LIMITER.idFromName(limiterKey));
+            const allowed = await limiter.fetch(new Request('http://internal/check', {
+              method: 'POST', body: JSON.stringify({ action: 'join_broadcast' }),
+            }));
+            if (!allowed.ok) {
+              sendWsMessage(serverWs, 'error', { code: ERROR_CODES.RATE_LIMITED, message: 'Too many attempts' }, msg.id);
+              break;
+            }
             const namespace = this.workerNamespace || 'default';
             const otpKey = namespace !== 'default' ? `${namespace}:${targetCode}` : targetCode;
-            const targetOtpStub = this.env?.OTP_ROOM?.get(this.env.OTP_ROOM.idFromName(otpKey));
+            const targetOtpStub = lookup(this.env.OTP_ROOM, otpKey);
 
             if (!targetOtpStub) {
               sendWsMessage(serverWs, 'error', {
@@ -298,14 +336,7 @@ export class OtpRoom {
               break;
             }
 
-            const consumeRes = await targetOtpStub.fetch(new Request('http://internal/consume', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                sessionId: 'lookup',
-              }),
-            }));
-
+            const consumeRes = await targetOtpStub.fetch(new Request('http://internal/join-broadcast'));
             const consumeData = await consumeRes.json().catch((err) => { log.warn('Failed to parse OTP consume response', err); return {}; });
 
             if (!consumeRes.ok || !consumeData.success) {
@@ -319,15 +350,23 @@ export class OtpRoom {
             const { sessionId, joinToken, receiverId, iceServers } = consumeData;
 
             // Notify target session that a receiver joined
-            const sessionStub = this.env?.SESSION?.get(this.env.SESSION.idFromName(sessionId));
-            if (sessionStub) {
-              await sessionStub.fetch(new Request('http://internal/join-broadcast-receiver', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ receiverId, joinToken }),
-              })).catch((err) => { log.error('Failed to notify session of broadcast receiver join', err, { sessionId }); });
+            if (serverWs !== this.receiverSocket || this.roomState !== 'WAITING') break;
+            const sessionStub = lookup(this.env.SESSION, sessionId);
+            const registration = await sessionStub?.fetch(new Request('http://internal/join-broadcast-receiver', {
+              method: 'POST',
+              body: JSON.stringify({ receiverId, joinToken, code: targetCode, iceServers }),
+            }));
+            const result = registration?.ok && await registration.json();
+            if (!result?.success) {
+              sendWsMessage(serverWs, 'error', {
+                code: registration?.status === 429 ? ERROR_CODES.SESSION_FULL : ERROR_CODES.SESSION_EXPIRED,
+                message: 'Broadcast full or unavailable',
+              }, msg.id);
+              break;
             }
-
+            if (serverWs !== this.receiverSocket || this.roomState !== 'WAITING') break;
+            this.roomState = 'MATCHED';
+            clearTimeout(this.expiryTimeout);
             sendWsMessage(serverWs, 'receiver.matched', {
               sessionId,
               joinToken,
@@ -349,6 +388,8 @@ export class OtpRoom {
           code: ERROR_CODES.BAD_MESSAGE,
           message: err.message || 'Malformed message',
         });
+      } finally {
+        if (ownsJoin) joining = false;
       }
     });
 

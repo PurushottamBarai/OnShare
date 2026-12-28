@@ -50,14 +50,14 @@ export default function DashboardReceive({ onTextSessionActive }) {
     setManifest(null);
     setTransferProgress({ percent: 0, bytesReceived: 0, totalSize: 0, speedBps: 0, timeRemainingSec: 0 });
 
-    let cachedCode = null;
+    let cachedReceiver = {};
     if (!forceNew && typeof window !== 'undefined' && window.sessionStorage) {
       try {
         const stored = sessionStorage.getItem('onshare_receiver_code');
         if (stored) {
           const parsed = JSON.parse(stored);
           if (parsed?.code && parsed?.expiresAt && Date.now() < parsed.expiresAt) {
-            cachedCode = parsed.code;
+            cachedReceiver = { resumeCode: parsed.code, resumeToken: parsed.resumeToken };
           } else {
             sessionStorage.removeItem('onshare_receiver_code');
           }
@@ -77,6 +77,7 @@ export default function DashboardReceive({ onTextSessionActive }) {
         if (typeof window !== 'undefined' && window.sessionStorage) {
           sessionStorage.setItem('onshare_receiver_code', JSON.stringify({
             code: payload.code,
+            resumeToken: payload.resumeToken,
             expiresAt: payload.expiresAt,
           }));
         }
@@ -101,6 +102,8 @@ export default function DashboardReceive({ onTextSessionActive }) {
         iceServers: payload.iceServers,
         signalingClient: client,
         onManifest: (manifestData) => {
+          receiverSinkRef.current?.cancel(false);
+          receiverSinkRef.current = null;
           setManifest(manifestData);
           updateReceiverState('AWAITING_ACCEPT');
         },
@@ -111,7 +114,9 @@ export default function DashboardReceive({ onTextSessionActive }) {
             return;
           }
           if (state === 'DECLINED') updateReceiverState('DECLINED');
-          if (state === 'FAILED') {
+          if (state === 'FAILED' || state === 'CLOSED') {
+            receiverSinkRef.current?.cancel(false);
+            setTransferStatus({ isActive: false, role: 'receiver' });
             updateReceiverState('FAILED');
             setErrorMessage('Connection was interrupted or closed by the sender. Please try again.');
           }
@@ -124,9 +129,16 @@ export default function DashboardReceive({ onTextSessionActive }) {
       peerManagerRef.current?.handleSignal(msg);
     });
 
+    client.on('peer.left', () => {
+      peerManagerRef.current?.setState('FAILED');
+      peerManagerRef.current?.close();
+    });
+
     client.on('session.closed', (payload) => {
       const current = receiverStateRef.current;
-      if (current !== 'DONE' && current !== 'DECLINED' && current !== 'TEXT_ACTIVE' && current !== 'TRANSFERRING') {
+      if (current !== 'DONE' && current !== 'DECLINED' && current !== 'TEXT_ACTIVE') {
+        receiverSinkRef.current?.cancel(false);
+        setTransferStatus({ isActive: false, role: 'receiver' });
         updateReceiverState('FAILED');
         setErrorMessage(payload.reason === 'sender_ended' ? 'Sender ended the session.' : 'Sender disconnected.');
       }
@@ -147,7 +159,7 @@ export default function DashboardReceive({ onTextSessionActive }) {
       setErrorMessage(payload.message || 'An error occurred.');
     });
 
-    client.connectReceiver({ resumeCode: cachedCode });
+    client.connectReceiver(cachedReceiver);
   };
 
   const cleanup = () => {
@@ -254,6 +266,7 @@ export default function DashboardReceive({ onTextSessionActive }) {
 
     const pm = peerManagerRef.current;
     const startTransfer = () => {
+      if (peerManagerRef.current !== pm || pm.receivedTransferId !== manifest.transferId || receiverSinkRef.current) return;
       const sink = new ReceiverSink({
         manifest,
         controlChannel: pm.controlChannel,
@@ -272,11 +285,18 @@ export default function DashboardReceive({ onTextSessionActive }) {
           } catch {
             void 0;
           }
-          if (peerManagerRef.current) {
-            peerManagerRef.current.onStateChange = null;
-            peerManagerRef.current.close();
+          // Let the ordered control channel finish delivering the final receipt.
+          pm.setState('DONE');
+          const release = () => {
+            if (peerManagerRef.current !== pm) return;
+            pm.close();
             peerManagerRef.current = null;
-          }
+            signalingRef.current?.close();
+          };
+          pm.onControlMessage = data => {
+            if (data.type === 'complete_ack' && data.transferId === manifest.transferId) release();
+          };
+          setTimeout(release, 5000);
         },
         onError: (err) => {
           updateReceiverState('FAILED');
@@ -287,8 +307,13 @@ export default function DashboardReceive({ onTextSessionActive }) {
       receiverSinkRef.current = sink;
 
       sink.initFileSystemTarget().then(() => {
+        if (receiverSinkRef.current !== sink || sink.isCancelled || pm.receivedTransferId !== manifest.transferId) return;
         pm.acceptTransfer();
         updateReceiverState('TRANSFERRING');
+      }).catch(err => {
+        if (receiverSinkRef.current !== sink) return;
+        if (err.name === 'AbortError') updateReceiverState('DECLINED');
+        else sink.fail(err);
       });
     };
 

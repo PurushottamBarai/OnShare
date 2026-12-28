@@ -43,7 +43,8 @@ const DashboardText = forwardRef((props, ref) => {
         onPermissionChange: (allowed) => setCanEdit(allowed),
       });
       textSessionRef.current = session;
-      session.addPeer('sender', pm.textChannel, pm.controlChannel);
+      session.addPeer('sender', pm.textChannel, pm.controlChannel, () => pm.pc?.sctp?.maxMessageSize);
+      setCanEdit(session.canEdit);
       setMode('receiver');
       setTransferStatus({ isActive: true, role: 'text', details: 'Live Text' });
     }
@@ -58,7 +59,7 @@ const DashboardText = forwardRef((props, ref) => {
       onTextChange: (newText) => setText(newText),
       onPermissionChange: (perm) => setCanEdit(perm),
     });
-    session.canEdit = true;
+    session.setReceiverCanEdit(true);
     textSessionRef.current = session;
 
     return () => {
@@ -107,7 +108,7 @@ const DashboardText = forwardRef((props, ref) => {
         signalingClient: client,
         onChannelsReady: ({ textChannel, controlChannel }) => {
           if (textSessionRef.current) {
-            textSessionRef.current.addPeer(receiverId, textChannel, controlChannel);
+            textSessionRef.current.addPeer(receiverId, textChannel, controlChannel, () => pm.pc?.sctp?.maxMessageSize);
             setTransferStatus({ isActive: true, role: 'text', details: 'Live Text' });
           }
         },
@@ -123,7 +124,9 @@ const DashboardText = forwardRef((props, ref) => {
     });
 
     client.on('peer.left', (payload) => {
-      if (textSessionRef.current) textSessionRef.current.removePeer(payload.peerId);
+      textSessionRef.current?.removePeer(payload.peerId);
+      peerManagersRef.current.get(payload.peerId)?.close();
+      peerManagersRef.current.delete(payload.peerId);
       setReceivers(prev => {
         const updated = prev.filter(r => r.id !== payload.peerId);
         if (updated.length === 0) {

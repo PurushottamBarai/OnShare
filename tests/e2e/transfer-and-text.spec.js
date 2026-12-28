@@ -97,6 +97,34 @@ test.describe('Part 4: WebRTC File Transfer & Live Text Sharing', () => {
     await senderContext.close();
   });
 
+  test('only transfers the latest accepted file selection', async ({ browser }) => {
+    const receiver = await (await browser.newContext()).newPage();
+    await receiver.goto('/receive');
+    const display = receiver.getByTestId('receive-code');
+    await expect(display).toHaveText(/\d/);
+    const code = (await display.innerText()).replace(/\s+/g, '');
+    const sender = await (await browser.newContext()).newPage();
+    await sender.goto('/send');
+    const file = name => ({ name, mimeType: 'text/plain', buffer: Buffer.from(name) });
+    const input = sender.locator('input[type="file"]');
+    await input.setInputFiles(file('removed.txt'));
+    await sender.locator('input[type="text"][maxLength="6"]:visible').fill(code);
+    await sender.locator('button[type="submit"]:visible').click();
+    await expect(receiver.locator('text=1 file')).toBeVisible();
+    await input.setInputFiles(file('keep.txt'));
+    await expect(receiver.locator('text=2 files')).toBeVisible();
+    await sender.getByText('removed.txt', { exact: true }).locator('../..').locator('button').click();
+    await expect(receiver.locator('text=1 file')).toBeVisible();
+    const download = receiver.waitForEvent('download');
+    await receiver.getByTestId('receive-accept-btn').click();
+    const result = await download;
+    expect(result.suggestedFilename()).toBe('keep.txt');
+    const chunks = [];
+    for await (const chunk of await result.createReadStream()) chunks.push(chunk);
+    expect(Buffer.concat(chunks).toString()).toBe('keep.txt');
+    await expect(sender.getByText('100%', { exact: true })).toBeVisible();
+  });
+
   test('multi-file transfer streams live fflate zip archive and completes end-to-end', async ({ browser }) => {
     // 1. Receiver tab
     const receiverContext = await browser.newContext();

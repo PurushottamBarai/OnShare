@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { SignalingClient } from '../signaling/SignalingClient.js';
 import { PeerManager } from '../webrtc/PeerManager.js';
 import { generateDeviceLabel } from '../utils/deviceLabel.js';
-import { SenderPipeline, generateZipFilename } from '../transfer/senderPipeline.js';
+import { SenderPipeline, generateZipFilename, wireSize } from '../transfer/senderPipeline.js';
 import LockoutBanner from './LockoutBanner.jsx';
 import { useTranslation } from 'react-i18next';
 import { setTransferStatus } from '../utils/transferState.js';
@@ -42,9 +42,33 @@ export default function DashboardSend() {
   const fileInputRef = useRef(null);
   const filesRef = useRef(files);
 
-  useEffect(() => {
-    filesRef.current = files;
-  }, [files]);
+  const offersRef = useRef(new Map());
+
+  const prepareOffer = (receiverId, selection) => {
+    const snapshot = Object.freeze([...selection]);
+    const zip = snapshot.length > 1;
+    const manifest = {
+      transferId: crypto.randomUUID(),
+      mode: 'files',
+      senderLabel: deviceLabel,
+      totalSize: snapshot.reduce((sum, file) => sum + file.size, 0),
+      wireSize: wireSize(snapshot),
+      zip,
+      zipFilename: zip ? generateZipFilename() : undefined,
+      files: snapshot.map(({ name, size, type }) => ({ name, size, type })),
+    };
+    offersRef.current.set(receiverId, { snapshot, manifest });
+    return manifest;
+  };
+
+  const releasePeer = (id) => {
+    offersRef.current.delete(id);
+    senderPipelinesRef.current.get(id)?.cancel();
+    senderPipelinesRef.current.delete(id);
+    peerManagersRef.current.get(id)?.close();
+    peerManagersRef.current.delete(id);
+    if (!senderPipelinesRef.current.size) setTransferStatus({ isActive: false, role: 'sender' });
+  };
 
   const ensureSession = () => {
     if (signalingRef.current) return;
@@ -64,40 +88,35 @@ export default function DashboardSend() {
       const { receiverId } = payload;
       setCodeEntry('');
       setCodeError(null);
-      const currentFiles = filesRef.current;
-      const isMultiFile = currentFiles.length > 1;
-      const totalSize = currentFiles.reduce((acc, f) => acc + (f.size || 0), 0);
+      if (!filesRef.current.length) {
+        client.removeReceiver(receiverId);
+        return;
+      }
+      const manifest = prepareOffer(receiverId, filesRef.current);
+      const totalSize = manifest.totalSize;
       setReceivers(prev => {
         if (prev.some(r => r.id === receiverId)) return prev;
         return [...prev, { id: receiverId, label: `Receiver (${receiverId.slice(-4)})`, status: 'waiting', progress: 0, speedBps: 0, bytesSent: 0, totalSize }];
       });
-      const manifest = {
-        transferId: `transfer_${Date.now()}`,
-        mode: 'files',
-        senderLabel: deviceLabel,
-        totalSize: currentFiles.reduce((acc, f) => acc + (f.size || 0), 0),
-        zip: isMultiFile,
-        zipFilename: isMultiFile ? generateZipFilename() : undefined,
-        files: currentFiles.map(f => ({ name: f.name, size: f.size, type: f.type })),
-      };
 
       const pm = new PeerManager({
         peerId: receiverId,
         role: 'sender',
         iceServers: (payload.iceServers && payload.iceServers.length > 0) ? payload.iceServers : client.iceServers,
         signalingClient: client,
-        onControlMessage: (data) => {
-          if (data.type === 'complete') {
-            setReceivers(prev => prev.map(r => r.id === receiverId ? { ...r, status: 'done', progress: 100 } : r));
-          }
-        },
         onStateChange: (state) => {
+          const offer = offersRef.current.get(receiverId);
+          if (['FAILED', 'DECLINED', 'CLOSED'].includes(state)) {
+            client.removeReceiver(receiverId);
+            releasePeer(receiverId);
+          }
           if (state === 'ACCEPTED') {
-            if (!senderPipelinesRef.current.has(receiverId)) {
+            if (offer && offer.manifest === pm.manifestToSend && !senderPipelinesRef.current.has(receiverId)) {
               const pipeline = new SenderPipeline({
                 dataChannel: pm.dataChannel,
                 controlChannel: pm.controlChannel,
-                files: currentFiles,
+                files: offer.snapshot,
+                transferId: offer.manifest.transferId,
                 onProgress: (p) => {
                   setReceivers(curr => curr.map(item => item.id === receiverId ? {
                     ...item,
@@ -110,6 +129,9 @@ export default function DashboardSend() {
                   setTransferStatus({ isActive: true, role: 'sender', progress: p.percent });
                 },
                 onComplete: () => {
+                  pm.setState('DONE');
+                  senderPipelinesRef.current.delete(receiverId);
+                  offersRef.current.delete(receiverId);
                   setReceivers(curr => curr.map(item => item.id === receiverId ? {
                     ...item,
                     status: 'done',
@@ -120,6 +142,7 @@ export default function DashboardSend() {
                   setTransferStatus({ isActive: false, role: 'sender', progress: 100 });
                 },
                 onError: () => {
+                  pm.setState('FAILED');
                   setReceivers(curr => curr.map(item => item.id === receiverId ? { ...item, status: 'failed' } : item));
                   setTransferStatus({ isActive: false, role: 'sender' });
                 },
@@ -133,9 +156,9 @@ export default function DashboardSend() {
             if (r.id !== receiverId) return r;
             if (r.status === 'done' && state !== 'DONE') return r;
             if (state === 'WAITING_ACCEPT') return { ...r, status: 'waiting' };
-            if (state === 'ACCEPTED') return { ...r, status: 'sending', progress: 0, speedBps: 0, bytesSent: 0, totalSize: manifest.totalSize };
+            if (state === 'ACCEPTED') return { ...r, status: 'sending', progress: 0, speedBps: 0, bytesSent: 0, totalSize: offer.manifest.totalSize };
             if (state === 'DECLINED') return { ...r, status: 'declined' };
-            if (state === 'FAILED') return { ...r, status: 'failed' };
+            if (state === 'FAILED' || state === 'CLOSED') return { ...r, status: 'failed' };
             if (state === 'DONE') return { ...r, status: 'done', progress: 100 };
             return r;
           }));
@@ -148,12 +171,12 @@ export default function DashboardSend() {
 
     client.on('signal', (msg) => {
       const from = msg.payload?.from;
-      const pm = (from && peerManagersRef.current.get(from)) ||
-                 (peerManagersRef.current.size === 1 && Array.from(peerManagersRef.current.values())[0]);
+      const pm = from && peerManagersRef.current.get(from);
       pm?.handleSignal(msg);
     });
 
     client.on('peer.left', (payload) => {
+      releasePeer(payload.peerId);
       setReceivers(prev => prev.map(r => {
         if (r.id !== payload.peerId) return r;
         if (r.status === 'done') return r;
@@ -192,11 +215,15 @@ export default function DashboardSend() {
   useEffect(() => {
     const pipelines = senderPipelinesRef.current;
     const peers = peerManagersRef.current;
-    const signaling = signalingRef.current;
+    const offers = offersRef.current;
     return () => {
       pipelines.forEach(p => p.cancel());
       peers.forEach(pm => pm.close());
-      signaling?.close();
+      pipelines.clear();
+      peers.clear();
+      offers.clear();
+      signalingRef.current?.endSession();
+      signalingRef.current = null;
     };
   }, []);
 
@@ -228,26 +255,7 @@ export default function DashboardSend() {
       return;
     }
 
-    setFiles(candidateFiles);
-    filesRef.current = candidateFiles;
-    if (isBroadcast && broadcastCode) {
-      signalingRef.current?.invalidateBroadcast();
-      setBroadcastCode(null);
-    }
-    peerManagersRef.current.forEach((pm) => {
-      if (pm.state === 'WAITING_ACCEPT' || pm.state === 'CONNECTING') {
-        const isMulti = candidateFiles.length > 1;
-        pm.sendManifest?.({
-          transferId: `transfer_${Date.now()}`,
-          mode: 'files',
-          senderLabel: deviceLabel,
-          totalSize: candidateFiles.reduce((acc, f) => acc + (f.size || 0), 0),
-          zip: isMulti,
-          zipFilename: isMulti ? generateZipFilename() : undefined,
-          files: candidateFiles.map(f => ({ name: f.name, size: f.size, type: f.type })),
-        });
-      }
-    });
+    updateSelection(candidateFiles);
     ensureSession();
   };
 
@@ -281,36 +289,31 @@ export default function DashboardSend() {
     validateAndAddFiles(dropped);
   };
 
-  const removeFile = (index) => {
-    setFileError(null);
-    setFiles(prev => prev.filter((_, i) => i !== index));
+  const updateSelection = (selection) => {
+    filesRef.current = selection;
+    setFiles(selection);
     if (isBroadcast && broadcastCode) {
       signalingRef.current?.invalidateBroadcast();
       setBroadcastCode(null);
     }
+    peerManagersRef.current.forEach((pm, id) => {
+      if (pm.state === 'WAITING_ACCEPT' || pm.state === 'CONNECTING') {
+        if (selection.length) pm.sendManifest(prepareOffer(id, selection));
+        else removeReceiver(id);
+      } else if (pm.state === 'ACCEPTED' && offersRef.current.get(id)?.snapshot.some(file => !selection.includes(file))) {
+        removeReceiver(id);
+      }
+    });
+  };
+
+  const removeFile = (index) => {
+    setFileError(null);
+    updateSelection(filesRef.current.filter((_, i) => i !== index));
   };
 
   const removeReceiver = (receiverId) => {
-    const pipeline = senderPipelinesRef.current.get(receiverId);
-    if (pipeline) {
-      try {
-        pipeline.cancel();
-      } catch {
-        void 0;
-      }
-      senderPipelinesRef.current.delete(receiverId);
-    }
-
-    const pm = peerManagersRef.current.get(receiverId);
-    if (pm) {
-      try {
-        pm.close();
-      } catch {
-        void 0;
-      }
-      peerManagersRef.current.delete(receiverId);
-    }
-
+    signalingRef.current?.removeReceiver(receiverId);
+    releasePeer(receiverId);
     setReceivers(prev => prev.filter(r => r.id !== receiverId));
   };
 

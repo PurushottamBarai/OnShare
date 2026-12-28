@@ -6,20 +6,14 @@
 import { OtpRoom } from './otp-room.js';
 import { Session } from './session.js';
 import { Limiter } from './limiter.js';
-import { generate6DigitCode, hashAddress, getClientIp } from './utils.js';
+import { allocateCode, hashAddress, getClientIp, lookup } from './utils.js';
 import { createLogger } from './logger.js';
-import { SERVICE_CONFIG } from './constants.js';
 
 const log = createLogger('SignalingWorker');
-const { app } = SERVICE_CONFIG;
 
-function getWorkerNamespace(request, url) {
-  return (
-    request.headers.get('x-test-worker-index') ||
-    url.searchParams.get('workerIndex') ||
-    process.env.TEST_WORKER_INDEX ||
-    'default'
-  );
+function getWorkerNamespace(request, url, env) {
+  if (env.NODE_ENV !== 'test') return 'default';
+  return request.headers.get('x-test-worker-index') || url.searchParams.get('workerIndex') || 'default';
 }
 
 function getOtpKey(code, namespace) {
@@ -33,8 +27,12 @@ function getLimiterKey(ipHash, namespace) {
 export { OtpRoom, Session, Limiter };
 
 export default {
-  async fetch(request, env, _ctx) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
+
+    if (url.pathname.startsWith('/test/') && env.NODE_ENV !== 'test') {
+      return new Response('Not Found', { status: 404 });
+    }
 
     // Plain switch on the URL path (TRD section 5.1 - no Express)
     switch (url.pathname) {
@@ -53,15 +51,16 @@ export default {
         if (!code || !env?.OTP_ROOM) {
           return new Response('Missing code', { status: 400 });
         }
-        const namespace = getWorkerNamespace(request, url);
+        const namespace = getWorkerNamespace(request, url, env);
         const otpKey = getOtpKey(code, namespace);
-        const otpStub = env.OTP_ROOM.get(env.OTP_ROOM.idFromName(otpKey));
+        const otpStub = lookup(env.OTP_ROOM, otpKey);
+        if (!otpStub) return new Response('Not found', { status: 404 });
         return otpStub.fetch(new Request('http://internal/expire'));
       }
 
       // Testing helper: reset rate limiter state
       case '/test/reset-limiter': {
-        const namespace = getWorkerNamespace(request, url);
+        const namespace = getWorkerNamespace(request, url, env);
         if (env?.LIMITER?.clear) {
           env.LIMITER.clear(namespace);
         }
@@ -74,9 +73,9 @@ export default {
           return new Response('Expected WebSocket upgrade', { status: 426 });
         }
 
-        const namespace = getWorkerNamespace(request, url);
+        const namespace = getWorkerNamespace(request, url, env);
         // Network address rate limit check (TRD 4.2)
-        const ip = getClientIp(request);
+        const ip = getClientIp(request, ctx);
         const ipHash = await hashAddress(ip);
         const limiterKey = getLimiterKey(ipHash, namespace);
 
@@ -91,60 +90,29 @@ export default {
             const err = await checkRes.json().catch((parseErr) => { log.warn('Failed to parse limiter response', parseErr); return {}; });
             return Response.json(err, { status: 429 });
           }
-
-          // Record code creation
-          await limiterStub.fetch(new Request('http://internal/record', {
-            method: 'POST',
-            body: JSON.stringify({ type: 'create_code' }),
-          }));
         }
 
         // Check if client requested resuming an existing active code (e.g. page refresh)
         const resumeCode = url.searchParams.get('resumeCode');
-        let selectedCode = null;
-        if (resumeCode && /^\d{6}$/.test(resumeCode) && env?.OTP_ROOM) {
-          const otpKey = getOtpKey(resumeCode, namespace);
-          const otpStub = env.OTP_ROOM.get(env.OTP_ROOM.idFromName(otpKey));
-          const checkRes = await otpStub.fetch(new Request('http://internal/resume-check'));
-          const checkData = await checkRes.json().catch((parseErr) => { log.warn('Failed to parse OTP resume response', parseErr); return { canResume: false }; });
-          if (checkData.canResume) {
-            selectedCode = resumeCode;
-          }
-        }
-
-        // Draw unique 6-digit code with a bounded number of tries (TRD 4.1) if not resuming
-        if (!selectedCode) {
-          for (let attempt = 0; attempt < app.codeAllocationAttempts; attempt++) {
-            const candidate = generate6DigitCode();
-            if (!env?.OTP_ROOM) {
-              selectedCode = candidate;
-              break;
-            }
-
-            const otpKey = getOtpKey(candidate, namespace);
-            const otpStub = env.OTP_ROOM.get(env.OTP_ROOM.idFromName(otpKey));
-            const checkRes = await otpStub.fetch(new Request('http://internal/claim-check'));
-            const checkData = await checkRes.json().catch((parseErr) => { log.warn('Failed to parse OTP claim response', parseErr); return { available: false }; });
-
-            if (checkData.available) {
-              selectedCode = candidate;
-              break;
-            }
-          }
-        }
-
-        if (!selectedCode) {
-          return Response.json({ error: 'Failed to allocate unique code. Please retry.' }, { status: 503 });
-        }
-
-        // Forward to OtpRoom DO
+        const resumeToken = url.searchParams.get('resumeToken');
         const targetUrl = new URL(request.url);
-        targetUrl.searchParams.set('code', selectedCode);
         targetUrl.searchParams.set('workerNamespace', namespace);
-
-        const otpKey = getOtpKey(selectedCode, namespace);
-        const otpRoomStub = env.OTP_ROOM.get(env.OTP_ROOM.idFromName(otpKey));
-        return otpRoomStub.fetch(new Request(targetUrl.toString(), request));
+        targetUrl.searchParams.set('limiterKey', limiterKey);
+        if (resumeToken && /^\d{6}$/.test(resumeCode)) {
+          const room = lookup(env.OTP_ROOM, getOtpKey(resumeCode, namespace));
+          if (room) {
+            targetUrl.searchParams.set('code', resumeCode);
+            const response = await room.fetch(new Request(targetUrl, request));
+            if (response.status === 101) return response;
+          }
+        }
+        targetUrl.searchParams.delete('resumeCode');
+        targetUrl.searchParams.delete('resumeToken');
+        const { response } = await allocateCode(env.OTP_ROOM, namespace, (room, code) => {
+          targetUrl.searchParams.set('code', code);
+          return room.fetch(new Request(targetUrl, request));
+        });
+        return response;
       }
 
       // 3. Sender WebSocket connection (creates or reclaims session)
@@ -153,14 +121,17 @@ export default {
           return new Response('Expected WebSocket upgrade', { status: 426 });
         }
 
-        const namespace = getWorkerNamespace(request, url);
+        const namespace = getWorkerNamespace(request, url, env);
         const sessionIdParam = url.searchParams.get('sessionId');
         const senderToken = url.searchParams.get('senderToken');
-        const isReconnect = Boolean(sessionIdParam && senderToken);
+        const isReconnect = url.searchParams.has('sessionId') || url.searchParams.has('senderToken');
+        if (isReconnect && (!sessionIdParam || !senderToken)) {
+          return new Response('Invalid session credentials', { status: 401 });
+        }
 
         // Rate check only on new sessions
         if (!isReconnect && env?.LIMITER) {
-          const ip = getClientIp(request);
+          const ip = getClientIp(request, ctx);
           const ipHash = await hashAddress(ip);
           const limiterKey = getLimiterKey(ipHash, namespace);
           const limiterStub = env.LIMITER.get(env.LIMITER.idFromName(limiterKey));
@@ -173,20 +144,17 @@ export default {
             const err = await checkRes.json().catch((parseErr) => { log.warn('Failed to parse limiter response', parseErr); return {}; });
             return Response.json(err, { status: 429 });
           }
-
-          await limiterStub.fetch(new Request('http://internal/record', {
-            method: 'POST',
-            body: JSON.stringify({ type: 'create_session' }),
-          }));
         }
 
-        const sessionId = sessionIdParam || `sess_${crypto.randomUUID().slice(0, 8)}`;
+        const sessionId = sessionIdParam || `sess_${crypto.randomUUID()}`;
         const targetUrl = new URL(request.url);
         targetUrl.searchParams.set('sessionId', sessionId);
         targetUrl.searchParams.set('role', 'sender');
         targetUrl.searchParams.set('workerNamespace', namespace);
 
-        const sessionStub = env.SESSION.get(env.SESSION.idFromName(sessionId));
+        targetUrl.searchParams.set('intent', isReconnect ? 'resume' : 'create');
+        const sessionStub = isReconnect ? lookup(env.SESSION, sessionId) : env.SESSION.get(env.SESSION.idFromName(sessionId));
+        if (!sessionStub) return new Response('Invalid session credentials', { status: 401 });
         return sessionStub.fetch(new Request(targetUrl.toString(), request));
       }
 
@@ -206,7 +174,8 @@ export default {
         const targetUrl = new URL(request.url);
         targetUrl.searchParams.set('role', 'receiver');
 
-        const sessionStub = env.SESSION.get(env.SESSION.idFromName(sessionId));
+        const sessionStub = lookup(env.SESSION, sessionId);
+        if (!sessionStub) return new Response('Invalid session', { status: 401 });
         return sessionStub.fetch(new Request(targetUrl.toString(), request));
       }
 

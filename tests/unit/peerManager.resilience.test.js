@@ -36,6 +36,21 @@ describe('PeerManager resilience', () => {
     vi.restoreAllMocks();
   });
 
+  it('requires acceptance of the latest file selection', () => {
+    const pm = new PeerManager({ role: 'sender', peerId: 'receiver' });
+    const channel = pm.controlChannel = createChannel();
+    pm.setupControlChannel(channel, { transferId: 'old' });
+    pm.sendManifest({ transferId: 'new' });
+    const accept = transferId => channel.onmessage({ data: JSON.stringify({ type: 'accept', transferId }) });
+    accept('old');
+    expect(pm.state).toBe('WAITING_ACCEPT');
+    accept('new');
+    expect(pm.state).toBe('ACCEPTED');
+    channel.onmessage({ data: JSON.stringify({ type: 'complete' }) });
+    expect(pm.state).toBe('ACCEPTED');
+    pm.close();
+  });
+
   it('retries manifest delivery with exponential backoff and stops after acknowledgement', async () => {
     const signalingClient = createSignalingClient();
     const pm = new PeerManager({ peerId: 'recv-1', role: 'sender', signalingClient });

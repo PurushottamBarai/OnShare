@@ -112,6 +112,154 @@ describe('Signaling Service Integration Flows (TRD Section 15)', () => {
     vi.restoreAllMocks();
   });
 
+  const open = path => worker.fetch(new Request('https://signaling.local/ws/' + path, {
+    headers: { Upgrade: 'websocket', 'x-test-worker-index': 'spoofed' },
+  }), env);
+
+  it('excludes test controls and client namespaces by default', async () => {
+    for (const path of ['reset-limiter', 'expire-code', 'shutdown']) {
+      expect((await worker.fetch(new Request('https://local/test/' + path), env)).status).toBe(404);
+    }
+    await open('session?workerIndex=1');
+    await open('receiver?workerIndex=2');
+    expect(env.LIMITER.instances.size).toBe(1);
+    expect([...env.OTP_ROOM.instances.keys()][0]).toMatch(/^\d{6}$/);
+    env.NODE_ENV = 'test';
+    expect((await worker.fetch(new Request('https://local/test/reset-limiter'), env)).status).toBe(200);
+  });
+
+  it('requires a real session and token and charges concurrent new sessions atomically', async () => {
+    const ws = (await open('session')).webSocket;
+    const { sessionId } = (await waitForMessage(ws, 'session.created')).payload;
+    for (const query of ['sessionId=' + sessionId, 'sessionId=' + sessionId + '&senderToken=bad',
+      'sessionId=fake&senderToken=fake&intent=create', 'senderToken=bad']) {
+      expect((await open('session?' + query)).status).toBe(401);
+    }
+    expect(env.SESSION.instances.get(sessionId).senderSocket).toBe(ws.peer);
+    const limiter = [...env.LIMITER.instances.values()][0];
+    limiter.createdSessions = new Array(2999).fill(Date.now());
+    expect((await Promise.all([open('session'), open('session')])).map(r => r.status).sort()).toEqual([101, 429]);
+  });
+
+  it('never replaces the waiting receiver with only the OTP or a wrong token', async () => {
+    const ws = (await open('receiver')).webSocket;
+    const { code, resumeToken } = (await waitForMessage(ws, 'receiver.created')).payload;
+    expect(resumeToken).toHaveLength(36);
+    for (const suffix of ['', '&resumeToken=wrong']) {
+      const other = (await open('receiver?resumeCode=' + code + suffix)).webSocket;
+      expect((await waitForMessage(other, 'receiver.created')).payload.code).not.toBe(code);
+      expect(env.OTP_ROOM.instances.get(code).receiverSocket).toBe(ws.peer);
+    }
+  });
+
+  const post = (path, data) => new Request('http://internal/' + path, { method: 'POST', body: JSON.stringify(data) });
+
+  it('allows one direct claim, rejects broadcast collisions and isolates join modes', async () => {
+    const ws = (await open('receiver')).webSocket;
+    const { code } = (await waitForMessage(ws, 'receiver.created')).payload;
+    const room = env.OTP_ROOM.instances.get(code);
+    expect((await room.fetch(post('register-broadcast', { code, sessionId: 'other' }))).status).toBe(409);
+    expect((await room.fetch(post('join-broadcast', {}))).ok).toBe(false);
+    const results = await Promise.all(['one', 'two'].map(sessionId => room.fetch(post('consume', { sessionId }))));
+    expect(results.filter(r => r.ok)).toHaveLength(1);
+    const broadcast = new OtpRoom({}, env);
+    const claims = await Promise.all(['one', 'two'].map(sessionId => broadcast.fetch(post('register-broadcast', { code, sessionId }))));
+    expect(claims.filter(r => r.ok)).toHaveLength(1);
+    expect((await broadcast.fetch(post('consume', { sessionId: 'other' }))).ok).toBe(false);
+  });
+
+  it('limits broadcast attempts on the socket and charges the IP atomically', async () => {
+    const ws = (await open('receiver')).webSocket;
+    const { code } = (await waitForMessage(ws, 'receiver.created')).payload;
+    for (let i = 0; i < 6; i++) {
+      ws.send(serializeMessage('receiver.joinCode', { code }));
+      const error = await waitForMessage(ws, 'error');
+      expect(error.payload.code).toBe(i < 5 ? 'OTP_INVALID' : 'RATE_LIMITED');
+    }
+    const limiter = [...env.LIMITER.instances.values()][0];
+    expect(limiter.broadcastAttempts).toHaveLength(5);
+    limiter.broadcastAttempts = Array(49).fill(Date.now());
+    const checks = await Promise.all([1, 2].map(() => limiter.fetch(post('check', { action: 'join_broadcast' }))));
+    expect(checks.filter(r => r.ok)).toHaveLength(1);
+  });
+
+  it('retires old sockets, ignores stale events, and refuses terminal credentials', async () => {
+    const first = (await open('session')).webSocket;
+    const { sessionId, senderToken } = (await waitForMessage(first, 'session.created')).payload;
+    const path = 'session?sessionId=' + sessionId + '&senderToken=' + senderToken;
+    const second = (await open(path)).webSocket;
+    await waitForMessage(second, 'session.created');
+    const session = env.SESSION.instances.get(sessionId);
+    expect(first.readyState).toBe(3);
+    first.peer.dispatchEvent(new Event('close'));
+    first.peer.dispatchEvent(new MessageEvent('message', { data: serializeMessage('session.end') }));
+    expect(session.senderSocket).toBe(second.peer);
+    expect(session.sessionState).toBe('ACTIVE');
+    session.reserveReceiver('r', 'token');
+    const join = 'join?sessionId=' + sessionId + '&joinToken=token';
+    const old = (await open(join)).webSocket;
+    const current = (await open(join)).webSocket;
+    expect(old.readyState).toBe(3);
+    old.peer.dispatchEvent(new Event('close'));
+    expect(session.receivers.get('r').socket).toBe(current.peer);
+    session.closeSession();
+    expect(session.senderToken).toBeNull();
+    expect((await open(path)).status).toBe(401);
+    expect(session.sessionState).toBe('CLOSED');
+  });
+
+  it('resets the previous broadcast owner and ICE when reusing a room', async () => {
+    const room = new OtpRoom({}, env);
+    await room.fetch(post('register-broadcast', { code: '111111', sessionId: 'old', iceServers: [{}] }));
+    room.expiresAt = Date.now() - 1;
+    await room.fetch(new Request('https://local/ws/receiver?code=111111', { headers: { Upgrade: 'websocket' } }));
+    expect(room.isBroadcast).toBe(false);
+    expect(room.broadcastSessionId).toBeNull();
+    expect(room.broadcastIceServers).toEqual([]);
+    expect((await room.fetch(post('consume', { sessionId: 'new' }))).ok).toBe(true);
+  });
+
+  it('reports full broadcast registration as an error without matching the receiver', async () => {
+    const sender = (await open('session')).webSocket;
+    const { sessionId } = (await waitForMessage(sender, 'session.created')).payload;
+    sender.send(serializeMessage('session.createBroadcast'));
+    const { code } = (await waitForMessage(sender, 'session.broadcastCreated')).payload;
+    env.SESSION.instances.get(sessionId).maxBroadcastReceivers = 0;
+    const ws = (await open('receiver')).webSocket;
+    const { code: own } = (await waitForMessage(ws, 'receiver.created')).payload;
+    ws.send(serializeMessage('receiver.joinCode', { code }));
+    expect((await waitForMessage(ws, 'error')).payload.code).toBe('SESSION_FULL');
+    expect(env.OTP_ROOM.instances.get(own).roomState).toBe('WAITING');
+  });
+
+  it('reserves direct capacity and attempt budget across concurrent calls', async () => {
+    const sender = (await open('session')).webSocket;
+    const { sessionId } = (await waitForMessage(sender, 'session.created')).payload;
+    const session = env.SESSION.instances.get(sessionId);
+    session.maxReceivers = 1;
+    const attempts = [session.handleAddReceiver('000000'), session.handleAddReceiver('000001')];
+    expect(session.pendingDirect).toBe(1);
+    await Promise.all(attempts);
+    session.maxReceivers = 10;
+    await Promise.all(Array.from({ length: 10 }, () => session.handleAddReceiver('000002')));
+    expect(session.failedCodeAttempts).toHaveLength(5);
+    expect(session.pendingDirect).toBe(0);
+  });
+
+  it('expires unclaimed reservations and removes queued signals on explicit removal', async () => {
+    vi.useFakeTimers();
+    const session = new Session({}, env);
+    for (const id of ['expired', 'removed']) {
+      session.reserveReceiver(id, id);
+      session.pendingSignals.set(id, [{}]);
+    }
+    await session.handleSenderMessage({ type: 'session.removeReceiver', payload: { receiverId: 'removed' } });
+    expect([...session.pendingSignals.keys()]).toEqual(['expired']);
+    vi.advanceTimersByTime(60000);
+    expect(session.receivers.size).toBe(0);
+    expect(session.pendingSignals.size).toBe(0);
+  });
+
   // 1. MATCH FLOW (TRD 2.1 & 5.1)
   it('covers MATCH flow: receiver gets code, sender enters code, receiver matches and joins, signals relay', async () => {
     // A. Receiver connects to /ws/receiver
@@ -385,20 +533,20 @@ describe('Signaling Service Integration Flows (TRD Section 15)', () => {
   });
 
   // 7. OTP RESUME FLOW
-  it('preserves receiver OTP code across disconnects and reloads when resumeCode is passed', async () => {
+  it('preserves receiver OTP code across disconnects and reloads with a resume token', async () => {
     // 1. Initial receiver connects
     const recvReq1 = new Request('https://signaling.local/ws/receiver', {
       headers: { Upgrade: 'websocket' },
     });
     const recvRes1 = await worker.fetch(recvReq1, env);
     const recvWs1 = recvRes1.webSocket;
-    const { code: originalCode, expiresAt: originalExpiresAt } = (await waitForMessage(recvWs1, 'receiver.created')).payload;
+    const { code: originalCode, expiresAt: originalExpiresAt, resumeToken } = (await waitForMessage(recvWs1, 'receiver.created')).payload;
 
     // Simulate page refresh / tab reload (close old socket)
     recvWs1.close();
 
     // 2. Receiver reconnects with resumeCode
-    const recvReq2 = new Request(`https://signaling.local/ws/receiver?resumeCode=${originalCode}`, {
+    const recvReq2 = new Request(`https://signaling.local/ws/receiver?resumeCode=${originalCode}&resumeToken=${resumeToken}`, {
       headers: { Upgrade: 'websocket' },
     });
     const recvRes2 = await worker.fetch(recvReq2, env);
@@ -533,7 +681,7 @@ describe('Signaling Service Integration Flows (TRD Section 15)', () => {
     const { sessionId } = (await waitForMessage(senderWs, 'session.created')).payload;
 
     senderWs.send(serializeMessage('session.createBroadcast', {}));
-    await waitForMessage(senderWs, 'session.broadcastCreated');
+    const { code } = (await waitForMessage(senderWs, 'session.broadcastCreated')).payload;
 
     // Simulate 50 active receivers already joined
     const sessionStub = env.SESSION.get(env.SESSION.idFromName(sessionId));
@@ -550,6 +698,7 @@ describe('Signaling Service Integration Flows (TRD Section 15)', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        code,
         receiverId: 'mock_recv_51',
         joinToken: 'token_51',
       }),

@@ -275,7 +275,9 @@ export class PeerManager {
       }
 
       const offer = await this.pc.createOffer();
+      if (this.isClosing) return;
       await this.pc.setLocalDescription(offer);
+      if (this.isClosing) return;
       this.signalingClient.sendSignal('signal.offer', this.peerId, offer);
     } else {
       this.pc.ondatachannel = (event) => {
@@ -455,24 +457,31 @@ export class PeerManager {
             }
           }
         } else if (data.type === 'manifest_ack') {
+          if (data.transferId !== this.manifestToSend?.transferId) return;
           this.clearManifestRetryTimer();
           this.manifestRetryAttempts = 0;
         } else if (data.type === 'manifest') {
+          if (this.role !== 'receiver') return;
+          const duplicate = this.hasReceivedManifest && this.receivedTransferId === data.transferId;
+          this.receivedTransferId = data.transferId;
           this.hasReceivedManifest = true;
           this.clearManifestRequestTimer();
           this.manifestRequestAttempts = 0;
           if (channel.readyState === 'open') {
             try {
-              channel.send(JSON.stringify({ type: 'manifest_ack' }));
+              channel.send(JSON.stringify({ type: 'manifest_ack', transferId: data.transferId }));
             } catch (err) {
               log.warn('Failed to acknowledge manifest', err);
             }
           }
+          if (duplicate) return;
           this.setState('WAITING_ACCEPT', data);
           if (this.onManifest) {
             this.onManifest(data);
           }
         } else if (data.type === 'accept') {
+          if (this.role !== 'sender' || this.state !== 'WAITING_ACCEPT' ||
+              data.transferId !== this.manifestToSend?.transferId) return;
           this.clearManifestRetryTimer();
           this.clearManifestRequestTimer();
           this.manifestRetryAttempts = 0;
@@ -482,13 +491,11 @@ export class PeerManager {
           this.clearManifestRequestTimer();
           this.setState('DECLINED');
         } else if (data.type === 'cancel') {
+          const current = this.role === 'sender' ? this.manifestToSend?.transferId : this.receivedTransferId;
+          if (data.transferId && data.transferId !== current) return;
           this.clearManifestRetryTimer();
           this.clearManifestRequestTimer();
           this.setState('FAILED', 'Transfer cancelled by peer');
-        } else if (data.type === 'complete') {
-          this.clearManifestRetryTimer();
-          this.clearManifestRequestTimer();
-          this.setState('DONE');
         }
       } catch (err) {
         log.error('Error parsing control channel message', err);
@@ -498,7 +505,7 @@ export class PeerManager {
     channel.onclose = () => {
       this.clearManifestRetryTimer();
       this.clearManifestRequestTimer();
-      if (!this.isClosing && this.state !== 'DECLINED' && this.state !== 'ACCEPTED' && this.state !== 'DONE') {
+      if (!this.isClosing && !['DECLINED', 'DONE', 'FAILED'].includes(this.state)) {
         this.setState('CLOSED');
       }
     };
@@ -581,7 +588,7 @@ export class PeerManager {
 
   acceptTransfer() {
     if (this.controlChannel && this.controlChannel.readyState === 'open') {
-      this.controlChannel.send(JSON.stringify({ type: 'accept' }));
+      this.controlChannel.send(JSON.stringify({ type: 'accept', transferId: this.receivedTransferId }));
       this.setState('ACCEPTED');
     }
   }

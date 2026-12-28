@@ -1,3 +1,4 @@
+import { clientAddress } from './headers.js';
 import https from 'node:https';
 import { createLogger } from '../logger.js';
 
@@ -22,7 +23,7 @@ export function handleAnalyticsProxy(req, res, url) {
 
   if (url.pathname === '/analytics/collect' || url.pathname === '/analytics/g/collect') {
     const gaUrl = `https://www.google-analytics.com/g/collect${url.search}`;
-    const clientIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || '';
+    const clientIp = clientAddress(req);
     const options = {
       method: req.method,
       headers: {

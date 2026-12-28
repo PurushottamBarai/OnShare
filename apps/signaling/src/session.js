@@ -1,5 +1,5 @@
 import { parseAndValidateMessage, ERROR_CODES } from '@onshare/protocol';
-import { sendWsMessage, createWebSocketResponse, generate6DigitCode } from './utils.js';
+import { sendWsMessage, createWebSocketResponse, allocateCode, lookup } from './utils.js';
 import { generateIceServers } from './turn.js';
 import { createLogger } from './logger.js';
 import { MINUTE_MS, SERVICE_CONFIG } from './constants.js';
@@ -25,6 +25,7 @@ export class Session {
 
     // Receivers map: receiverId -> { joinToken, socket, state, matchedAt }
     this.receivers = new Map();
+    this.pendingDirect = 0;
 
     // Session-level failed code attempts: max 5 per minute (TRD section 4.2)
     this.failedCodeAttempts = [];
@@ -45,9 +46,14 @@ export class Session {
     // Broadcast Mode
     this.broadcastCode = null;
     this.broadcastExpiresAt = 0;
+    this.broadcastRevision = 0;
 
     // Buffer for early signaling messages (offers/ICE) arriving before receiver joins socket
     this.pendingSignals = new Map(); // receiverId -> Array<{ type, payload, id }>
+  }
+
+  canEvict() {
+    return this.sessionState === 'CLOSED' || this.sessionState === 'CREATED';
   }
 
   async fetch(request) {
@@ -74,31 +80,20 @@ export class Session {
       if (!receiverId || !joinToken) {
         return Response.json({ success: false, error: 'Missing receiverId or joinToken' }, { status: 400 });
       }
-      if (this.isJoiningExpired || (this.joiningExpiresAt && Date.now() > this.joiningExpiresAt)) {
+      if (this.sessionState !== 'ACTIVE' || !this.senderSocket || !this.broadcastCode ||
+          body.code !== this.broadcastCode || this.isJoiningExpired || Date.now() >= this.broadcastExpiresAt ||
+          Date.now() >= this.joiningExpiresAt) {
         return Response.json({ success: false, error: 'Broadcast joining window has expired' }, { status: 410 });
       }
-      if (this.receivers.size >= this.maxBroadcastReceivers) {
+      if (this.receivers.size + this.pendingDirect >= this.maxBroadcastReceivers) {
         await this.expireBroadcastCode();
         return Response.json({
           success: false,
           error: `Broadcast session full (max ${this.maxBroadcastReceivers} receivers reached)`,
         }, { status: 429 });
       }
-      const now = Date.now();
-      this.receivers.set(receiverId, {
-        joinToken,
-        socket: null,
-        state: 'CONNECTING',
-        matchedAt: now,
-      });
-      // Notify sender socket that a receiver joined via broadcast code
-      if (this.senderSocket) {
-        const iceServers = await generateIceServers(this.sessionId, this.env);
-        sendWsMessage(this.senderSocket, 'session.receiverMatched', {
-          receiverId,
-          iceServers,
-        });
-      }
+      this.reserveReceiver(receiverId, joinToken);
+      sendWsMessage(this.senderSocket, 'session.receiverMatched', { receiverId, iceServers: body.iceServers });
       return Response.json({ success: true });
     }
 
@@ -116,6 +111,14 @@ export class Session {
     const sessionId = url.searchParams.get('sessionId');
     const senderToken = url.searchParams.get('senderToken');
     const joinToken = url.searchParams.get('joinToken');
+
+    if (role === 'sender') {
+      const creating = url.searchParams.get('intent') === 'create';
+      const authorized = creating
+        ? this.sessionState === 'CREATED' && !this.sessionId && !senderToken
+        : this.sessionState === 'ACTIVE' && this.sessionId === sessionId && senderToken && senderToken === this.senderToken;
+      if (!authorized) return new Response('Invalid session credentials', { status: 401 });
+    }
 
     // Platform WebSocket pair creation
     let client, server;
@@ -136,7 +139,7 @@ export class Session {
     }
 
     if (role === 'sender') {
-      await this.setupSenderSocket(server, sessionId, senderToken, url);
+      await this.setupSenderSocket(server, sessionId, url);
     } else if (role === 'receiver') {
       await this.setupReceiverSocket(server, sessionId, joinToken);
     } else {
@@ -147,29 +150,19 @@ export class Session {
     return createWebSocketResponse(client);
   }
 
-  async setupSenderSocket(serverWs, sessionId, senderToken, url) {
-    this.sessionId = sessionId || this.sessionId || `sess_${crypto.randomUUID().slice(0, 8)}`;
-    this.workerNamespace = url.searchParams.get('workerNamespace') || process.env.TEST_WORKER_INDEX || 'default';
-
-    // Reconnecting sender check (TRD 4.4: 60-second grace period)
-    if (senderToken && this.senderToken) {
-      if (senderToken !== this.senderToken) {
-        sendWsMessage(serverWs, 'error', {
-          code: ERROR_CODES.UNAUTHORIZED,
-          message: 'Invalid sender token for reconnection',
-        });
-        serverWs.close();
-        return;
-      }
+  async setupSenderSocket(serverWs, sessionId, url) {
+    if (this.sessionId) {
       // Reconnected successfully
       if (this.senderGraceTimeout) {
         clearTimeout(this.senderGraceTimeout);
         this.senderGraceTimeout = null;
       }
+      const old = this.senderSocket;
       this.senderSocket = serverWs;
-      this.sessionState = 'ACTIVE';
+      old?.close(1000, 'Replaced');
     } else {
-      // New sender session
+      this.sessionId = sessionId;
+      this.workerNamespace = url.searchParams.get('workerNamespace') || 'default';
       this.senderToken = crypto.randomUUID();
       this.senderSocket = serverWs;
       this.sessionState = 'ACTIVE';
@@ -190,10 +183,11 @@ export class Session {
       this.sessionTimeout = setTimeout(() => {
         this.handleJoiningTimeout();
       }, this.validityMinutes * MINUTE_MS);
-      this.sessionTimeout.unref();
+      this.sessionTimeout.unref?.();
     }
 
     serverWs.addEventListener('message', async (event) => {
+      if (this.senderSocket !== serverWs || this.sessionState !== 'ACTIVE') return;
       try {
         const msg = parseAndValidateMessage(event.data);
         await this.handleSenderMessage(msg, serverWs);
@@ -206,17 +200,8 @@ export class Session {
       }
     });
 
-    // Generate ICE servers for sender
-    const iceServers = await generateIceServers(this.sessionId, this.env);
-
-    // Send session.created to sender
-    sendWsMessage(serverWs, 'session.created', {
-      sessionId: this.sessionId,
-      senderToken: this.senderToken,
-      iceServers,
-    });
-
     serverWs.addEventListener('close', () => {
+      if (this.senderSocket !== serverWs) return;
       this.senderSocket = null;
       if (this.sessionState !== 'CLOSED') {
         // Start 60-second grace period for reconnect (TRD section 4.4)
@@ -226,9 +211,42 @@ export class Session {
             this.closeSession('sender_left');
           }
         }, session.senderGraceMs);
-        this.senderGraceTimeout.unref();
+        this.senderGraceTimeout.unref?.();
       }
     });
+
+    const iceServers = await generateIceServers(this.sessionId, this.env);
+    if (this.senderSocket !== serverWs) return;
+    sendWsMessage(serverWs, 'session.created', {
+      sessionId: this.sessionId,
+      senderToken: this.senderToken,
+      iceServers,
+    });
+  }
+
+  reserveReceiver(receiverId, joinToken) {
+    const entry = { joinToken, socket: null, state: 'CONNECTING', matchedAt: Date.now() };
+    this.receivers.set(receiverId, entry);
+    entry.timer = setTimeout(() => {
+      if (this.receivers.get(receiverId) === entry && !entry.socket) this.releaseReceiver(receiverId, 'timeout');
+    }, session.reservationMs);
+    entry.timer.unref?.();
+  }
+
+  releaseReceiver(receiverId, reason) {
+    const entry = this.receivers.get(receiverId);
+    if (!entry) return;
+    this.receivers.delete(receiverId);
+    this.pendingSignals.delete(receiverId);
+    clearTimeout(entry.timer);
+    const payload = { peerId: receiverId, reason };
+    if (reason === 'removed') {
+      sendWsMessage(entry.socket, 'peer.left', payload);
+      entry.socket?.close();
+    } else {
+      sendWsMessage(this.senderSocket, 'peer.left', payload);
+    }
+    if (this.isJoiningExpired && !this.hasActiveReceivers()) this.closeSession('session_expired');
   }
 
   async handleSenderMessage(msg, serverWs) {
@@ -276,6 +294,10 @@ export class Session {
             if (!this.pendingSignals.has(to)) {
               this.pendingSignals.set(to, []);
             }
+            if (this.pendingSignals.get(to).length >= session.maxPendingSignals) {
+              serverWs.close(1008, 'Too many pending signals');
+              return;
+            }
             this.pendingSignals.get(to).push({
               type: msg.type,
               payload: signalPayload,
@@ -292,22 +314,7 @@ export class Session {
       }
 
       case 'session.removeReceiver': {
-        const { receiverId } = msg.payload;
-        const receiver = this.receivers.get(receiverId);
-        if (receiver) {
-          if (receiver.socket) {
-            sendWsMessage(receiver.socket, 'peer.left', {
-              peerId: receiverId,
-              reason: 'removed',
-            });
-            try {
-              receiver.socket.close();
-            } catch (err) {
-              log.debug('Failed to close removed receiver socket', err, { receiverId });
-            }
-          }
-          this.receivers.delete(receiverId);
-        }
+        this.releaseReceiver(msg.payload.receiverId, 'removed');
         break;
       }
 
@@ -350,8 +357,7 @@ export class Session {
       return;
     }
 
-    if (this.failedCodeAttempts.length >= session.maxFailedCodeAttempts) {
-      this.sessionLockoutUntil = now + session.failedCodeLockoutMs; // 1-minute lockout
+    if (this.failedCodeAttempts.length + this.pendingDirect >= session.maxFailedCodeAttempts) {
       sendWsMessage(this.senderSocket, 'error', {
         code: ERROR_CODES.RATE_LIMITED,
         message: `Too many failed code attempts. Please wait ${session.failedCodeRetryAfterSeconds} seconds.`,
@@ -361,7 +367,7 @@ export class Session {
     }
 
     // 3. Check receiver cap: max 10 per session (TRD 4.2)
-    if (this.receivers.size >= this.maxReceivers) {
+    if (this.receivers.size + this.pendingDirect >= this.maxReceivers) {
       sendWsMessage(this.senderSocket, 'error', {
         code: ERROR_CODES.SESSION_FULL,
         message: `Maximum receivers (${this.maxReceivers}) reached for this session`,
@@ -378,27 +384,37 @@ export class Session {
       return;
     }
 
+    this.pendingDirect++;
+    try {
+      await this.consumeDirect(code, msgId, now, this.senderSocket);
+    } finally {
+      this.pendingDirect--;
+    }
+  }
+
+  async consumeDirect(code, msgId, now, sender) {
     const iceServers = await generateIceServers(this.sessionId, this.env);
+    if (this.senderSocket !== sender || this.sessionState !== 'ACTIVE' || Date.now() >= this.joiningExpiresAt) return;
     const otpKey = this.workerNamespace && this.workerNamespace !== 'default'
       ? `${this.workerNamespace}:${code}`
       : code;
-    const otpRoomId = this.env.OTP_ROOM.idFromName(otpKey);
-    const otpStub = this.env.OTP_ROOM.get(otpRoomId);
+    const otpStub = lookup(this.env.OTP_ROOM, otpKey);
 
-    const consumeResponse = await otpStub.fetch(new Request('http://internal/consume', {
+    const consumeResponse = otpStub ? await otpStub.fetch(new Request('http://internal/consume', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         sessionId: this.sessionId,
         iceServers,
       }),
-    }));
+    })) : Response.json({ success: false }, { status: 404 });
 
     const result = await consumeResponse.json().catch((err) => {
       log.warn('Failed to parse OTP consume response', err, { sessionId: this.sessionId });
       return {};
     });
 
+    if (this.sessionState !== 'ACTIVE' || this.senderSocket !== sender) return;
     if (!consumeResponse.ok || !result.success) {
       this.failedCodeAttempts.push(now);
       if (this.failedCodeAttempts.length >= session.maxFailedCodeAttempts) {
@@ -419,12 +435,7 @@ export class Session {
 
     // 5. Code matched! Register receiver in session
     const { receiverId, joinToken } = result;
-    this.receivers.set(receiverId, {
-      joinToken,
-      socket: null,
-      state: 'CONNECTING',
-      matchedAt: now,
-    });
+    this.reserveReceiver(receiverId, joinToken);
 
     // Notify sender of match with consistent iceServers
     sendWsMessage(this.senderSocket, 'session.receiverMatched', {
@@ -434,7 +445,7 @@ export class Session {
   }
 
   async handleCreateBroadcast(msgId) {
-    if (this.sessionState !== 'ACTIVE') {
+    if (this.sessionState !== 'ACTIVE' || this.isJoiningExpired || Date.now() >= this.joiningExpiresAt) {
       sendWsMessage(this.senderSocket, 'error', {
         code: ERROR_CODES.SESSION_EXPIRED,
         message: 'Session is not active',
@@ -450,25 +461,21 @@ export class Session {
       return;
     }
 
-    const code = generate6DigitCode();
+    const revision = ++this.broadcastRevision;
+    const sender = this.senderSocket;
     const iceServers = await generateIceServers(this.sessionId, this.env);
-    const expiresAt = Date.now() + (this.validityMinutes || session.defaultValidityMinutes) * MINUTE_MS;
+    if (revision !== this.broadcastRevision || this.senderSocket !== sender) return;
+    const expiresAt = this.joiningExpiresAt;
+    const { code, response: registerRes } = await allocateCode(this.env.OTP_ROOM, this.workerNamespace, (room, candidate) =>
+      room.fetch(new Request('http://internal/register-broadcast', {
+        method: 'POST',
+        body: JSON.stringify({ code: candidate, sessionId: this.sessionId, iceServers, expiresAt }),
+      })));
 
-    const namespace = this.workerNamespace || 'default';
-    const otpKey = namespace !== 'default' ? `${namespace}:${code}` : code;
-    const otpStub = this.env.OTP_ROOM.get(this.env.OTP_ROOM.idFromName(otpKey));
-
-    const registerRes = await otpStub.fetch(new Request('http://internal/register-broadcast', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        code,
-        sessionId: this.sessionId,
-        iceServers,
-        expiresAt,
-      }),
-    }));
-
+    if (revision !== this.broadcastRevision || this.senderSocket !== sender || this.sessionState !== 'ACTIVE') {
+      if (registerRes.ok) await this.retireBroadcast(code);
+      return;
+    }
     if (!registerRes.ok) {
       sendWsMessage(this.senderSocket, 'error', {
         code: ERROR_CODES.INTERNAL_ERROR,
@@ -477,6 +484,7 @@ export class Session {
       return;
     }
 
+    if (this.broadcastCode) void this.retireBroadcast(this.broadcastCode);
     this.broadcastCode = code;
     this.broadcastExpiresAt = expiresAt;
 
@@ -500,7 +508,7 @@ export class Session {
       }
     }
 
-    if (!matchedEntry) {
+    if (!matchedEntry || this.sessionState !== 'ACTIVE' || sessionId !== this.sessionId) {
       sendWsMessage(serverWs, 'error', {
         code: ERROR_CODES.UNAUTHORIZED,
         message: 'Invalid join token',
@@ -510,7 +518,10 @@ export class Session {
     }
 
     // Link receiver socket
+    clearTimeout(matchedEntry.timer);
+    const old = matchedEntry.socket;
     matchedEntry.socket = serverWs;
+    old?.close(1000, 'Replaced');
     matchedEntry.state = 'WAITING_ACCEPT';
 
     // Flush any pending signals buffered for this receiver
@@ -522,7 +533,9 @@ export class Session {
       this.pendingSignals.delete(matchedReceiverId);
     }
 
+    const isCurrent = () => this.receivers.get(matchedReceiverId) === matchedEntry && matchedEntry.socket === serverWs;
     serverWs.addEventListener('message', (event) => {
+      if (!isCurrent() || this.sessionState !== 'ACTIVE') return;
       try {
         const msg = parseAndValidateMessage(event.data);
 
@@ -564,20 +577,7 @@ export class Session {
     });
 
     serverWs.addEventListener('close', () => {
-      if (this.receivers.has(matchedReceiverId)) {
-        this.receivers.delete(matchedReceiverId);
-        if (this.senderSocket) {
-          sendWsMessage(this.senderSocket, 'peer.left', {
-            peerId: matchedReceiverId,
-            reason: 'disconnected',
-          });
-        }
-      }
-
-      // If joining window has already expired and all active transfers finished, close session
-      if (this.isJoiningExpired && !this.hasActiveReceivers()) {
-        this.closeSession('session_expired');
-      }
+      if (isCurrent()) this.releaseReceiver(matchedReceiverId, 'disconnected');
     });
   }
 
@@ -593,21 +593,22 @@ export class Session {
     return false;
   }
 
-  async expireBroadcastCode() {
-    if (this.broadcastCode) {
-      const namespace = this.workerNamespace || 'default';
-      const otpKey = namespace !== 'default' ? `${namespace}:${this.broadcastCode}` : this.broadcastCode;
-      try {
-        const otpStub = this.env.OTP_ROOM.get(this.env.OTP_ROOM.idFromName(otpKey));
-        await otpStub.fetch(new Request('http://internal/expire', { method: 'POST' }));
-      } catch (err) {
-        log.warn('Failed to expire broadcast OTP room', err, {
-          sessionId: this.sessionId,
-          broadcastCode: this.broadcastCode,
-        });
-      }
-      this.broadcastCode = null;
+  async retireBroadcast(code) {
+    const namespace = this.workerNamespace || 'default';
+    const key = namespace === 'default' ? code : namespace + ':' + code;
+    try {
+      const room = lookup(this.env.OTP_ROOM, key);
+      await room?.fetch(new Request('http://internal/expire', { method: 'POST', headers: { 'x-owner': this.sessionId } }));
+    } catch (err) {
+      log.warn('Failed to expire broadcast OTP room', err);
     }
+  }
+
+  async expireBroadcastCode() {
+    this.broadcastRevision++;
+    const code = this.broadcastCode;
+    this.broadcastCode = null;
+    if (code) await this.retireBroadcast(code);
   }
 
   async handleRegenerateBroadcast(msgId) {
@@ -619,11 +620,12 @@ export class Session {
       return;
     }
 
+    const sender = this.senderSocket;
     // 1. Expire old broadcast code in OTP room so no new receiver can use it
     await this.expireBroadcastCode();
 
     // 2. Generate and register fresh broadcast code
-    await this.handleCreateBroadcast(msgId);
+    if (this.senderSocket === sender) await this.handleCreateBroadcast(msgId);
   }
 
   async handleJoiningTimeout() {
@@ -646,7 +648,11 @@ export class Session {
   }
 
   closeSession(reason = 'closed') {
+    if (this.sessionState === 'CLOSED') return;
     this.sessionState = 'CLOSED';
+    this.senderToken = null;
+    this.isJoiningExpired = true;
+    void this.expireBroadcastCode();
 
     if (this.sessionTimeout) {
       clearTimeout(this.sessionTimeout);
@@ -674,6 +680,7 @@ export class Session {
 
     // Notify all receivers
     for (const [, entry] of this.receivers.entries()) {
+      clearTimeout(entry.timer);
       if (entry.socket) {
         sendWsMessage(entry.socket, 'session.closed', { reason });
         try {

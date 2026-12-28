@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import * as Y from 'yjs';
 import { TextSession } from '../src/text/TextSession.js';
 
 // Mock WebRTC DataChannel
@@ -72,7 +73,8 @@ describe('Live Text Sharing via Yjs (TRD Section 8 & PRD Section 7.5)', () => {
     await new Promise(r => setTimeout(r, 20));
 
     // Receiver allowed to edit
-    receiver.canEdit = true;
+    sender.setReceiverCanEdit(true);
+    await new Promise(r => setTimeout(r, 20));
     receiver.insertText(5, ' and Finish');
     await new Promise(r => setTimeout(r, 20));
 
@@ -95,15 +97,50 @@ describe('Live Text Sharing via Yjs (TRD Section 8 & PRD Section 7.5)', () => {
 
     // Sender turns editing off
     sender.setReceiverCanEdit(false);
-    sender.canEdit = false; // sender's hub enforcement
+    expect(sender.canEdit).toBe(true);
 
     // Malicious or desynced receiver tries to insert text
     receiver.canEdit = true;
     receiver.insertText(0, 'Hacked: ');
     await new Promise(r => setTimeout(r, 20));
 
+    const snapshot = Y.encodeStateAsUpdate(receiver.ydoc);
+    sender.handleIncomingBinary('recv-1', new Uint8Array([2, ...snapshot]));
+    sender.handleControlMessage({ type: 'text.canEdit', canEdit: true });
+    expect(sender.receiverCanEdit).toBe(false);
     // Hub rejected update
     expect(sender.getText()).toBe('Initial content');
+  });
+
+  it('emits a small edit for a change in the middle of a large document and preserves emoji', () => {
+    const session = new TextSession({ role: 'sender' });
+    const half = 'a'.repeat(200000);
+    session.replaceText(half + '\u{1f600}' + half);
+    const update = vi.fn();
+    session.ydoc.on('update', update);
+    const next = half + '\u{1f601}' + half;
+    session.replaceText(next);
+    expect(session.getText()).toBe(next);
+    expect(update.mock.calls[0][0].length).toBeLessThan(128);
+  });
+
+  it('chunks large updates, waits for drain, retries and resynchronizes after a gap', async () => {
+    const sender = new TextSession({ role: 'sender' });
+    const receiver = new TextSession({ role: 'receiver' });
+    const [out, input] = createChannelPair('text');
+    sender.addPeer('r', out, null, () => 4096);
+    receiver.addPeer('sender', input, null);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    out.bufferedAmount = 1000000;
+    const send = vi.spyOn(out, 'send').mockImplementationOnce(() => { throw new Error('busy'); })
+      .mockImplementationOnce(() => {}); // simulate a missing first fragment
+    const value = 'abc'.repeat(40000);
+    sender.replaceText(value);
+    expect(send).not.toHaveBeenCalled();
+    out.bufferedAmount = 0;
+    await vi.waitFor(() => expect(receiver.getText()).toBe(value), { timeout: 3000 });
+    expect(send.mock.calls.every(([msg]) => msg.length <= 4096)).toBe(true);
+    expect(send.mock.calls.length).toBeGreaterThan(30);
   });
 
   it('provides full text state to later joiner (PRD TX-6)', async () => {

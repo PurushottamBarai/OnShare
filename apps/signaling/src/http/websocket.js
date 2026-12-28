@@ -1,7 +1,10 @@
+import { sendWsMessage } from '../utils.js';
+import { MAX_MESSAGE_SIZE } from '@onshare/protocol';
+import { SERVICE_CONFIG } from '../constants.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createLogger } from '../logger.js';
-import { toFetchHeaders } from './headers.js';
+import { clientAddress, toFetchHeaders } from './headers.js';
 
 const log = createLogger('WebSocketServer');
 
@@ -47,7 +50,12 @@ export class InternalSocket extends EventTarget {
   }
 
   dispatchMessage(event) {
+    if (this.readyState !== WebSocket.OPEN) return;
     if (!this.hasMessageListener) {
+      if (this.messageQueue.length >= SERVICE_CONFIG.session.maxPendingSignals) {
+        this.close(1008, 'Too many queued messages');
+        return;
+      }
       this.messageQueue.push(event);
     } else {
       this.dispatchEvent(event);
@@ -55,25 +63,23 @@ export class InternalSocket extends EventTarget {
   }
 
   send(data) {
-    if (!this.peer) return;
+    if (!this.peer || this.readyState !== WebSocket.OPEN) return;
+    if (this.peer.bufferedAmount > MAX_MESSAGE_SIZE * SERVICE_CONFIG.session.maxPendingSignals) {
+      this.close(1008, 'Slow client');
+      return;
+    }
     if (this.peer.readyState === WebSocket.OPEN) {
       try {
         this.peer.send(data);
       } catch (err) {
         log.debug('Failed to send on closing internal socket', err);
       }
-    } else if (this.peer.readyState === WebSocket.CONNECTING) {
-      this.peer.once('open', () => {
-        try {
-          this.peer.send(data);
-        } catch (err) {
-          log.debug('Failed to send on internal socket after open', err);
-        }
-      });
     }
   }
 
   close(code = 1000, reason = '') {
+    if (this.readyState === 3) return;
+    this.messageQueue.length = 0;
     this.readyState = 3;
     if (this.peer && this.peer.readyState === WebSocket.OPEN) {
       try {
@@ -87,11 +93,11 @@ export class InternalSocket extends EventTarget {
 }
 
 export function attachWebSocketServer(server, { worker, env, port }) {
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_SIZE });
 
   server.on('upgrade', (req, socket, head) => {
     wss.handleUpgrade(req, socket, head, (ws) => {
-      const protocol = req.headers['x-forwarded-proto'] || 'http';
+      const protocol = req.socket?.encrypted ? 'https' : 'http';
       const host = req.headers.host || `localhost:${port}`;
       const url = new URL(req.url, `${protocol}://${host}`);
 
@@ -104,11 +110,13 @@ export function attachWebSocketServer(server, { worker, env, port }) {
       });
 
       ws.on('close', (code, reason) => {
+        if (serverSide.readyState === 3) return;
         serverSide.readyState = 3;
         serverSide.dispatchEvent(new CloseEventImpl('close', { code, reason: reason?.toString() }));
       });
 
       ws.on('error', (err) => {
+        if (serverSide.readyState === 3) return;
         log.warn('WebSocket transport error', err);
         serverSide.readyState = 3;
         serverSide.dispatchEvent(new CloseEventImpl('close', { code: 1006, reason: 'Abnormal Closure' }));
@@ -121,7 +129,17 @@ export function attachWebSocketServer(server, { worker, env, port }) {
 
       socketStorage.run({ serverSide }, async () => {
         try {
-          await worker.fetch(workerReq, env);
+          const response = await worker.fetch(workerReq, env, { clientIp: clientAddress(req) });
+          if (response.status !== 101 && serverSide.readyState === WebSocket.OPEN) {
+            const limited = response.status === 429;
+            const details = limited ? await response.json().catch(() => ({})) : {};
+            sendWsMessage(serverSide, 'error', {
+              code: limited ? 'RATE_LIMITED' : response.status === 401 ? 'UNAUTHORIZED' : 'BAD_MESSAGE',
+              message: limited ? 'Too many requests' : 'Connection rejected',
+              retryAfter: details.retryAfter,
+            });
+            serverSide.close(1008, 'Connection rejected');
+          }
         } catch (err) {
           log.error('WebSocket worker handler failed', err, { path: url.pathname });
           ws.close(1011, 'Internal Server Error');

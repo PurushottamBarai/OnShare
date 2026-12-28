@@ -58,6 +58,7 @@ export const EnvelopeSchema = z.object({
 export const ReceiverCreatePayloadSchema = z.object({});
 
 export const ReceiverCreatedPayloadSchema = z.object({
+  resumeToken: z.string().uuid().optional(),
   code: z.string().length(6),
   expiresAt: z.number(),
 });

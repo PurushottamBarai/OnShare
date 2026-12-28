@@ -1,3 +1,4 @@
+import { SERVICE_CONFIG } from './constants.js';
 import { serializeMessage } from '@onshare/protocol';
 import { createLogger } from './logger.js';
 
@@ -35,16 +36,10 @@ export async function hashAddress(address, salt = 'onshare-salt-v1') {
     .join('');
 }
 
-/**
- * Extract client IP from Cloudflare or standard headers
- */
-export function getClientIp(request) {
-  return (
-    request.headers.get('cf-connecting-ip') ||
-    request.headers.get('x-real-ip') ||
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    '127.0.0.1'
-  );
+// The Node adapter supplies the verified socket/proxy address out of band.
+// Native Workers receive cf-connecting-ip at the Cloudflare edge.
+export function getClientIp(request, context) {
+  return context?.clientIp || (request.cf && request.headers.get('cf-connecting-ip')) || 'unknown';
 }
 
 /**
@@ -88,3 +83,18 @@ export function createWebSocketResponse(clientWebSocket) {
   }
 }
 
+
+export function lookup(namespace, name) {
+  const id = namespace.idFromName(name);
+  return namespace.lookup ? namespace.lookup(id) : namespace.get(id);
+}
+
+export async function allocateCode(rooms, namespace, claim) {
+  for (let i = 0; i < SERVICE_CONFIG.app.codeAllocationAttempts; i++) {
+    const code = generate6DigitCode();
+    const key = namespace === 'default' ? code : namespace + ':' + code;
+    const response = await claim(rooms.get(rooms.idFromName(key)), code);
+    if (response.status !== 409) return { code, response };
+  }
+  return { response: new Response('No available code', { status: 503 }) };
+}

@@ -8,6 +8,9 @@ dist/
 build/
 .wrangler/
 .vite/
+.vite-temp/
+vite.config.*.timestamp-*.mjs
+vitest.config.*.timestamp-*.mjs
 .eslintcache
 
 # Test artifacts & caches
@@ -15,7 +18,9 @@ test-results/
 playwright-report/
 blob-report/
 playwright/.cache/
+playwright/.auth/
 .playwright/
+.vitest/
 coverage/
 
 # Logs
@@ -24,7 +29,9 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 *.log
-run.log
+
+# Local OnShare review checklist
+/REVIEW.md
 
 # Temporary & backup files
 *.tmp
@@ -42,8 +49,10 @@ Desktop.ini
 .idea/
 *.local
 
-# Environment variables
+# Local environment variables and Cloudflare Worker secrets
 .env
-.env.local
 .env.*
 !.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example

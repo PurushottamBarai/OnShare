@@ -14,6 +14,7 @@ export class Limiter {
     this.env = env;
 
     // In-memory sliding windows
+    this.broadcastAttempts = [];
     this.failedAttempts = [];
     this.createdCodes = [];
     this.createdSessions = [];
@@ -21,9 +22,14 @@ export class Limiter {
     this.lockoutCount = 0;
   }
 
+  canEvict(now) {
+    return now >= this.lockedUntil && now - this.lastAccess >= rateLimit.windowMs;
+  }
+
   async fetch(request) {
     const url = new URL(request.url);
     const now = Date.now();
+    this.lastAccess = now;
 
     // Clean up expired entries (10 min window)
     const tenMinAgo = now - rateLimit.windowMs;
@@ -74,6 +80,17 @@ export class Limiter {
         }, { status: 429 });
       }
 
+      if (action === 'join_broadcast') {
+        this.broadcastAttempts = this.broadcastAttempts.filter(t => t > tenMinAgo);
+        if (this.broadcastAttempts.length >= rateLimit.maxBroadcastAttempts) {
+          return Response.json({ error: 'RATE_LIMITED' }, { status: 429 });
+        }
+        this.broadcastAttempts.push(now);
+      }
+
+      // Charge the same turn that checks the quota, before another request can run.
+      if (action === 'create_code') this.createdCodes.push(now);
+      if (action === 'create_session') this.createdSessions.push(now);
       return Response.json({ allowed: true });
     }
 
@@ -93,6 +110,7 @@ export class Limiter {
     }
 
     if (url.pathname === '/reset') {
+      this.broadcastAttempts = [];
       this.failedAttempts = [];
       this.createdCodes = [];
       this.createdSessions = [];

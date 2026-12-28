@@ -8,6 +8,8 @@ const log = createLogger('RuntimeEnv');
 
 export function createRuntimeEnv() {
   const env = {
+    NODE_ENV: process.env.NODE_ENV,
+    TURN_REQUIRE_EPHEMERAL: process.env.TURN_REQUIRE_EPHEMERAL,
     TURN_SECRET: process.env.TURN_SECRET,
     TURN_DOMAIN: process.env.TURN_DOMAIN,
     EXPRESSTURN_USERNAME: process.env.EXPRESSTURN_USERNAME,
@@ -24,7 +26,9 @@ export function createRuntimeEnv() {
 
   const hasExpressTurn = Boolean(env.EXPRESSTURN_USERNAME && env.EXPRESSTURN_PASSWORD);
   const hasHmacTurn = Boolean(env.TURN_DOMAIN && env.TURN_SECRET);
-  if (!hasExpressTurn && !hasHmacTurn) {
+  if (!hasHmacTurn && hasExpressTurn && env.TURN_REQUIRE_EPHEMERAL !== 'true') {
+    log.warn('Static TURN credentials are visible to clients. Configure a temporary credential provider for production.');
+  } else if (!hasHmacTurn) {
     log.warn('No TURN credentials configured. Only STUN servers will be advertised; NAT traversal may fail.');
   }
 

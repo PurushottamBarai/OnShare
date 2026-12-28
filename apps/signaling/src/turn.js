@@ -11,7 +11,9 @@ const { turn } = SERVICE_CONFIG;
 export async function generateIceServers(userId, env = {}) {
   const servers = [{ urls: turn.stunUrls }];
 
-  // Dedicated Primary TURN: ExpressTURN (credentials MUST come from env / secrets)
+  // Never expose reusable credentials alongside REST credentials.
+  const temporary = Boolean(env.TURN_DOMAIN && env.TURN_SECRET);
+  const allowStatic = !temporary && env.TURN_REQUIRE_EPHEMERAL !== 'true';
   const expressUsername = env.EXPRESSTURN_USERNAME;
   const expressPassword = env.EXPRESSTURN_PASSWORD;
   const expressUrls = (env.EXPRESSTURN_URLS || '')
@@ -19,17 +21,17 @@ export async function generateIceServers(userId, env = {}) {
     .map((url) => url.trim())
     .filter(Boolean);
 
-  if (expressUsername && expressPassword) {
+  if (allowStatic && expressUsername && expressPassword) {
     servers.push({
       urls: expressUrls.length > 0 ? expressUrls : turn.expressTurnUrls,
       username: expressUsername,
       credential: expressPassword,
     });
-  } else if (expressUsername || expressPassword) {
+  } else if (allowStatic && (expressUsername || expressPassword)) {
     log.warn('Incomplete ExpressTURN configuration: both EXPRESSTURN_USERNAME and EXPRESSTURN_PASSWORD are required.');
   }
 
-  if (env.TURN_DOMAIN && env.TURN_SECRET) {
+  if (temporary) {
     // Custom HMAC-SHA1 TURN provider (recommended: coturn REST API)
     const expiry = Math.floor(Date.now() / 1000) + turn.credentialTtlSeconds;
     const username = `${expiry}:${userId}`;

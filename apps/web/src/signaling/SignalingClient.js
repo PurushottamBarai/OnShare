@@ -80,7 +80,8 @@ export class SignalingClient {
     if (workerIndex) {
       params.set('workerIndex', workerIndex);
     }
-    if (options.resumeCode) {
+    if (options.resumeCode && options.resumeToken) {
+      params.set('resumeToken', options.resumeToken);
       params.set('resumeCode', options.resumeCode);
     }
     const query = params.toString() ? `?${params.toString()}` : '';
@@ -113,14 +114,15 @@ export class SignalingClient {
 
     try {
       this.socket = new WebSocket(url);
-    } catch (err) {
-      log.error('Failed to open signaling socket', err, { url });
-      this.emit('error', { code: 'CONNECTION_ERROR', message: err.message });
+    } catch {
+      log.error('Failed to open signaling socket', null, { role: this.role });
+      this.emit('error', { code: 'CONNECTION_ERROR', message: 'WebSocket connection failed' });
       return;
     }
 
-    this.socket.addEventListener('open', () => {
-      this.reconnectAttempts = 0;
+    const socket = this.socket;
+    socket.addEventListener('open', () => {
+      if (this.socket !== socket) return;
       this.startHeartbeat();
       this.emit('open');
 
@@ -134,20 +136,23 @@ export class SignalingClient {
       }
     });
 
-    this.socket.addEventListener('message', (event) => {
+    socket.addEventListener('message', (event) => {
+      if (this.socket !== socket) return;
       this.handleIncomingMessage(event.data);
     });
 
-    this.socket.addEventListener('close', (event) => {
+    socket.addEventListener('close', (event) => {
+      if (this.socket !== socket) return;
       this.stopHeartbeat();
       this.emit('close', event);
-      if (!this.isManualClose && this.role === 'sender') {
+      if (!this.isManualClose && this.role === 'sender' && ![1000, 1008].includes(event.code)) {
         this.scheduleReconnect();
       }
     });
 
-    this.socket.addEventListener('error', (event) => {
-      log.warn('Signaling socket error', event?.message || event, { url });
+    socket.addEventListener('error', () => {
+      if (this.socket !== socket) return;
+      log.warn('Signaling socket error', null, { role: this.role });
       this.emit('error', { code: 'SOCKET_ERROR', message: 'WebSocket connection failed' });
     });
   }
@@ -166,6 +171,7 @@ export class SignalingClient {
           break;
 
         case 'session.created':
+          this.reconnectAttempts = 0;
           this.sessionId = msg.payload.sessionId;
           this.senderToken = msg.payload.senderToken;
           this.iceServers = msg.payload.iceServers;
@@ -205,6 +211,8 @@ export class SignalingClient {
           break;
 
         case 'session.closed':
+          this.isManualClose = true;
+          this.senderToken = null;
           this.emit('session.closed', msg.payload);
           break;
 
@@ -230,9 +238,17 @@ export class SignalingClient {
     const workerIndex = this.getWorkerIndex();
     const workerParam = workerIndex ? `&workerIndex=${workerIndex}` : '';
     const url = `${this.baseUrl}/join?sessionId=${sessionId}&joinToken=${joinToken}${workerParam}`;
-    this.joinSocket = new WebSocket(url);
+    try {
+      this.joinSocket = new WebSocket(url);
+    } catch {
+      log.error('Failed to open join socket', null, { role: this.role });
+      this.emit('error', { code: 'CONNECTION_ERROR', message: 'WebSocket connection failed' });
+      return;
+    }
 
-    this.joinSocket.addEventListener('open', () => {
+    const joined = this.joinSocket;
+    joined.addEventListener('open', () => {
+      if (this.joinSocket !== joined) return;
       while (this.pendingJoinMessages && this.pendingJoinMessages.length > 0) {
         const raw = this.pendingJoinMessages.shift();
         try {
@@ -244,7 +260,8 @@ export class SignalingClient {
       this.emit('joined', { sessionId, joinToken });
     });
 
-    this.joinSocket.addEventListener('message', (event) => {
+    joined.addEventListener('message', (event) => {
+      if (this.joinSocket !== joined) return;
       try {
         const msg = parseAndValidateMessage(event.data);
         if (msg.type === 'signal.offer' || msg.type === 'signal.answer' || msg.type === 'signal.ice') {
@@ -260,7 +277,8 @@ export class SignalingClient {
       }
     });
 
-    this.joinSocket.addEventListener('close', (event) => {
+    joined.addEventListener('close', (event) => {
+      if (this.joinSocket !== joined) return;
       this.joinSocket = null;
       this.emit('joinClose', event);
     });
@@ -377,8 +395,8 @@ export class SignalingClient {
   cleanSocket(ws) {
     try {
       ws.close();
-    } catch (err) {
-      log.debug('Failed to close signaling socket', err);
+    } catch {
+      log.debug('Failed to close signaling socket');
     }
   }
 
@@ -390,5 +408,7 @@ export class SignalingClient {
     if (this.joinSocket) this.cleanSocket(this.joinSocket);
     this.socket = null;
     this.joinSocket = null;
+    this.pendingMessages = [];
+    this.pendingJoinMessages = [];
   }
 }

@@ -19,12 +19,14 @@ export const SERVICE_CONFIG = deepFreeze({
   },
   rateLimit: {
     windowMs: 10 * MINUTE_MS,
+    maxBroadcastAttempts: 50,
     maxFailures: 200,
     maxCreationsPerWindow: 3000,
     quotaRetryAfterSeconds: 60,
     lockoutDurationsMs: [MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS],
   },
   session: {
+    maxPendingSignals: 64,
     maxReceivers: 10,
     maxBroadcastReceivers: 50,
     defaultValidityMinutes: 60,
@@ -33,6 +35,7 @@ export const SERVICE_CONFIG = deepFreeze({
     maxFailedCodeAttempts: 5,
     failedCodeLockoutMs: MINUTE_MS,
     failedCodeRetryAfterSeconds: 60,
+    reservationMs: MINUTE_MS,
     senderGraceMs: MINUTE_MS,
     safetyBackstopMs: 120 * MINUTE_MS,
   },

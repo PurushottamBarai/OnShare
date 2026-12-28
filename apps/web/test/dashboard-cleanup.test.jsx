@@ -1,0 +1,39 @@
+import React from 'react';
+import { it, expect, vi } from 'vitest';
+import { act, fireEvent, render } from '@testing-library/react';
+import DashboardSend from '../src/components/DashboardSend.jsx';
+import { SignalingClient } from '../src/signaling/SignalingClient.js';
+import { PeerManager } from '../src/webrtc/PeerManager.js';
+import { SenderPipeline } from '../src/transfer/senderPipeline.js';
+
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => key }) }));
+
+it('stops an accepted transfer on peer cancellation, releases the slot and ends a late-created session', () => {
+  const connect = vi.spyOn(SignalingClient.prototype, 'connectSender').mockImplementation(() => {});
+  const end = vi.spyOn(SignalingClient.prototype, 'endSession');
+  const remove = vi.spyOn(SignalingClient.prototype, 'removeReceiver');
+  const init = vi.spyOn(PeerManager.prototype, 'init').mockImplementation(function (manifest) {
+    this.manifestToSend = manifest;
+    this.controlChannel = Object.assign(new EventTarget(), { readyState: 'open', close: vi.fn(), send: vi.fn() });
+    this.setupControlChannel(this.controlChannel, manifest);
+  });
+  vi.spyOn(SenderPipeline.prototype, 'start').mockImplementation(() => {});
+  const cancel = vi.spyOn(SenderPipeline.prototype, 'cancel');
+  const { container, unmount } = render(<DashboardSend />);
+  try {
+    fireEvent.change(container.querySelector('input[type="file"]'), { target: { files: [new File(['a'], 'a')] } });
+    const client = connect.mock.instances[0];
+    act(() => client.emit('session.receiverMatched', { receiverId: 'receiver' }));
+    const pm = init.mock.instances[0];
+    const event = type => ({ data: JSON.stringify({ type, transferId: pm.manifestToSend.transferId }) });
+    act(() => pm.controlChannel.onmessage(event('accept')));
+    act(() => pm.controlChannel.onmessage(event('cancel')));
+    expect(cancel).toHaveBeenCalled();
+    expect(remove).toHaveBeenCalledWith('receiver');
+    expect(pm.isClosing).toBe(true);
+    unmount();
+    expect(end).toHaveBeenCalled();
+  } finally {
+    vi.restoreAllMocks();
+  }
+});

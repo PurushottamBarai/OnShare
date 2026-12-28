@@ -43,18 +43,28 @@ function deduplicateFilenames(files) {
   });
 }
 
+// fflate store mode emits local headers, data descriptors and central records.
+// Each UTF-8 filename occurs in both headers. The archive ends with a 22-byte EOCD.
+export function wireSize(files) {
+  if (files.length < 2) return files[0]?.size ?? 0;
+  const encoder = new TextEncoder();
+  return deduplicateFilenames(files).reduce((sum, { file, sanitizedName }) =>
+    sum + file.size + 30 + 16 + 46 + 2 * encoder.encode(sanitizedName).length, 22);
+}
+
 export class SenderPipeline {
-  constructor({ dataChannel, controlChannel, files, onProgress, onComplete, onError }) {
+  constructor({ dataChannel, controlChannel, files, transferId, onProgress, onComplete, onError }) {
     this.dataChannel = dataChannel;
     this.controlChannel = controlChannel;
-    this.files = files || [];
+    this.files = Object.freeze([...(files || [])]);
+    this.transferId = transferId;
     this.onProgress = onProgress;
     this.onComplete = onComplete;
     this.onError = onError;
 
     this.isCancelled = false;
     this.totalBytesSent = 0;
-    this.totalBytesTarget = this.files.reduce((acc, f) => acc + (f.size || 0), 0);
+    this.totalBytesTarget = wireSize(this.files);
     this.startTime = null;
 
     this.receiverAcknowledgedBytes = 0;
@@ -67,11 +77,17 @@ export class SenderPipeline {
       this.handleControlMessage = (event) => {
         try {
           const msg = JSON.parse(event.data);
-          if (msg.type === 'progress' && typeof msg.bytesReceived === 'number') {
+          if (msg.transferId !== this.transferId) return;
+          if (msg.type === 'progress' && Number.isSafeInteger(msg.bytesReceived) &&
+              msg.bytesReceived > this.receiverAcknowledgedBytes && msg.bytesReceived <= this.totalBytesSent) {
             this.receiverAcknowledgedBytes = msg.bytesReceived;
-            if (this.notifyAckReceived) {
-              this.notifyAckReceived();
-              this.notifyAckReceived = null;
+            this.notifyAckReceived?.();
+          } else if (msg.type === 'complete' && this.finalQueued && msg.bytes === this.totalBytesTarget) {
+            this.delivery = msg.delivery;
+            this.confirmed = true;
+            this.notifyAckReceived?.();
+            if (this.controlChannel.readyState === 'open') {
+              this.controlChannel.send(JSON.stringify({ type: 'complete_ack', transferId: this.transferId }));
             }
           }
         } catch (err) {
@@ -86,7 +102,21 @@ export class SenderPipeline {
     }
   }
 
-  cancel() {
+  async waitForAck(predicate) {
+    while (!this.isCancelled && !predicate()) {
+      await new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error('Receiver acknowledgement timed out')), transfer.acknowledgementTimeoutMs);
+        this.notifyAckReceived = () => {
+          clearTimeout(timeout);
+          this.notifyAckReceived = null;
+          resolve();
+        };
+      });
+    }
+  }
+
+  cancel(notify = true) {
+    if (this.isCancelled || this.confirmed) return;
     this.isCancelled = true;
     if (this.notifyAckReceived) {
       this.notifyAckReceived();
@@ -96,9 +126,9 @@ export class SenderPipeline {
       if (this.handleControlMessage) {
         this.controlChannel.removeEventListener('message', this.handleControlMessage);
       }
-      if (this.controlChannel.readyState === 'open') {
+      if (notify && this.controlChannel.readyState === 'open') {
         try {
-          this.controlChannel.send(JSON.stringify({ type: 'cancel' }));
+          this.controlChannel.send(JSON.stringify({ type: 'cancel', transferId: this.transferId }));
         } catch (err) {
           log.warn('Failed to notify receiver of cancellation', err);
         }
@@ -141,6 +171,11 @@ export class SenderPipeline {
   async sendFrame(payload, offset, isFinal) {
     if (this.isCancelled) throw new Error('Transfer cancelled');
 
+    const next = offset + payload.byteLength;
+    if (offset !== this.totalBytesSent || next > this.totalBytesTarget || isFinal !== (next === this.totalBytesTarget)) {
+      throw new Error('Unexpected outgoing frame length');
+    }
+    await this.waitForAck(() => next - this.receiverAcknowledgedBytes <= transfer.maxUnacknowledgedBytes);
     if (this.dataChannel.bufferedAmount > transfer.bufferHighWaterMark) {
       await this.waitForBufferDrain();
     }
@@ -148,9 +183,9 @@ export class SenderPipeline {
     if (this.isCancelled) throw new Error('Transfer cancelled');
 
     const frame = encodeFrame(payload, offset, isFinal);
+    this.totalBytesSent = next;
+    this.finalQueued = isFinal;
     this.dataChannel.send(frame);
-
-    this.totalBytesSent += (payload ? payload.byteLength : 0);
     this.reportProgress(isFinal);
   }
 
@@ -165,7 +200,7 @@ export class SenderPipeline {
     const elapsedSec = (Date.now() - this.startTime) / 1000;
     const speedBps = elapsedSec > 0 ? this.totalBytesSent / elapsedSec : 0;
     const target = this.totalBytesTarget || this.totalBytesSent || 1;
-    const percent = Math.min(100, Math.round((this.totalBytesSent / target) * 100));
+    const percent = this.confirmed ? 100 : Math.min(99, Math.round((this.totalBytesSent / target) * 100));
     const remainingBytes = Math.max(0, target - this.totalBytesSent);
     const timeRemainingSec = speedBps > 0 ? Math.ceil(remainingBytes / speedBps) : 0;
 
@@ -183,6 +218,7 @@ export class SenderPipeline {
   async start() {
     this.startTime = Date.now();
     try {
+      if (!this.controlChannel) throw new Error('Missing acknowledgement channel');
       if (this.files.length === 1) {
         await this.streamSingleFile(this.files[0]);
       } else if (this.files.length > 1) {
@@ -191,19 +227,24 @@ export class SenderPipeline {
         await this.sendFrame(new Uint8Array(0), 0, true);
       }
 
+      if (!this.isCancelled && !this.finalQueued) throw new Error('Incomplete file stream');
+      await this.waitForAck(() => this.confirmed);
       if (!this.isCancelled) {
         this.reportProgress(true);
         if (this.onComplete) {
-          this.onComplete({ totalBytes: this.totalBytesSent });
+          this.onComplete({ totalBytes: this.totalBytesSent, delivery: this.delivery });
         }
       }
     } catch (err) {
       if (!this.isCancelled) {
         log.error('File transfer pipeline failed', err);
       }
-      if (!this.isCancelled && this.onError) {
-        this.onError(err);
+      if (!this.isCancelled) {
+        this.cancel();
+        this.onError?.(err);
       }
+    } finally {
+      this.controlChannel?.removeEventListener('message', this.handleControlMessage);
     }
   }
 
@@ -222,6 +263,7 @@ export class SenderPipeline {
       const blockEnd = Math.min(fileOffset + transfer.blockReadSize, fileSize);
       const slice = file.slice(fileOffset, blockEnd);
       const buffer = await slice.arrayBuffer();
+      if (buffer.byteLength !== blockEnd - fileOffset) throw new Error('Incomplete file read');
       const blockBytes = new Uint8Array(buffer);
 
       let innerOffset = 0;
@@ -239,83 +281,48 @@ export class SenderPipeline {
   }
 
   async streamMultiFileZip(files) {
-    const deduplicated = deduplicateFilenames(files);
-    let currentOffset = 0;
-    let zipError = null;
-
-    const chunkQueue = [];
-    let isZipFinished = false;
-    let notifyChunkAvailable = null;
-
-    const zip = new Zip((err, chunk, isFinal) => {
-      if (err) {
-        zipError = err;
-        return;
-      }
-      chunkQueue.push({ chunk, isFinal });
-      if (notifyChunkAvailable) {
-        notifyChunkAvailable();
-        notifyChunkAvailable = null;
-      }
-      if (isFinal) {
-        isZipFinished = true;
-      }
+    // ZipPassThrough emits synchronously. Drain every push before reading more
+    // input, so a blocked channel cannot leave an independent producer running.
+    const output = [];
+    let failure;
+    const zip = new Zip((error, chunk, final) => {
+      if (error) failure = error;
+      else if (chunk.length) output.push({ chunk, final });
     });
-
-    const feedFilesPromise = (async () => {
-      for (const item of deduplicated) {
-        if (this.isCancelled || zipError) break;
-
-        const { file, sanitizedName } = item;
+    const drain = async () => {
+      if (failure) throw failure;
+      for (const { chunk, final } of output) {
+        for (let offset = 0; offset < chunk.length; offset += DEFAULT_CHUNK_SIZE) {
+          const part = chunk.subarray(offset, offset + DEFAULT_CHUNK_SIZE);
+          await this.sendFrame(part, this.totalBytesSent, Boolean(final && offset + part.length === chunk.length));
+        }
+      }
+      output.length = 0;
+    };
+    try {
+      for (const { file, sanitizedName } of deduplicateFilenames(files)) {
+        if (this.isCancelled) return;
         const entry = new ZipPassThrough(sanitizedName);
         zip.add(entry);
-
-        const fileSize = file.size;
-        let fileOffset = 0;
-
-        if (fileSize === 0) {
-          entry.push(new Uint8Array(0), true);
-          continue;
-        }
-
-        while (fileOffset < fileSize) {
-          if (this.isCancelled || zipError) break;
-          const end = Math.min(fileOffset + DEFAULT_CHUNK_SIZE, fileSize);
-          const slice = file.slice(fileOffset, end);
-          const buffer = await slice.arrayBuffer();
-          const chunk = new Uint8Array(buffer);
-          const isFileFinal = end >= fileSize;
-
-          entry.push(chunk, isFileFinal);
-          fileOffset = end;
-
-          if (this.dataChannel.bufferedAmount > transfer.zipFeedHighWaterMark) {
-            await this.waitForBufferDrain();
-          }
-        }
+        await drain();
+        let offset = 0;
+        do {
+          if (this.isCancelled) return;
+          const end = Math.min(offset + DEFAULT_CHUNK_SIZE, file.size);
+          const bytes = new Uint8Array(await file.slice(offset, end).arrayBuffer());
+          if (this.isCancelled) return;
+          if (bytes.length !== end - offset) throw new Error('Incomplete ZIP entry read');
+          entry.push(bytes, end === file.size);
+          await drain();
+          offset = end;
+        } while (offset < file.size);
       }
-      zip.end();
-    })();
-
-    while (!this.isCancelled) {
-      if (zipError) throw zipError;
-
-      if (chunkQueue.length > 0) {
-        const item = chunkQueue.shift();
-        await this.sendFrame(item.chunk, currentOffset, item.isFinal);
-        currentOffset += item.chunk.byteLength;
-        if (item.isFinal) {
-          break;
-        }
-      } else if (isZipFinished) {
-        break;
-      } else {
-        await new Promise((resolve) => {
-          notifyChunkAvailable = resolve;
-        });
+      if (!this.isCancelled) {
+        zip.end();
+        await drain();
       }
+    } finally {
+      zip.terminate();
     }
-
-    await feedFilesPromise;
   }
 }

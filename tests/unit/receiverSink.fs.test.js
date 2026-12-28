@@ -18,13 +18,14 @@ describe('ReceiverSink File System Access API failure paths', () => {
     vi.restoreAllMocks();
   });
 
-  it('falls back to blob download when the user cancels the save picker', async () => {
+  it('cancels the transfer when the user cancels the save picker', async () => {
     const abortError = new Error('The user aborted a request.');
     abortError.name = 'AbortError';
     window.showSaveFilePicker = vi.fn().mockRejectedValue(abortError);
 
     const sink = createSink();
-    await expect(sink.initFileSystemTarget()).resolves.toBe(false);
+    await expect(sink.initFileSystemTarget()).rejects.toBe(abortError);
+    expect(sink.isCancelled).toBe(true);
     expect(sink.fileHandle).toBeNull();
     expect(sink.writableStream).toBeNull();
   });
@@ -39,15 +40,73 @@ describe('ReceiverSink File System Access API failure paths', () => {
     expect(sink.writableStream).toBeNull();
   });
 
-  it('falls back to blob download when createWritable fails', async () => {
+  it('reports disk errors when createWritable fails', async () => {
     window.showSaveFilePicker = vi.fn().mockResolvedValue({
       createWritable: vi.fn().mockRejectedValue(new Error('disk unavailable')),
     });
 
     const sink = createSink();
-    await expect(sink.initFileSystemTarget()).resolves.toBe(false);
+    await expect(sink.initFileSystemTarget()).rejects.toThrow('disk unavailable');
     expect(sink.fileHandle).toBeNull();
     expect(sink.writableStream).toBeNull();
+  });
+
+  it('rejects a large in-memory fallback before accepting any data', async () => {
+    const size = 129 * 1024 * 1024;
+    const sink = createSink({ manifest: { files: [{ size }], totalSize: size } });
+    await expect(sink.initFileSystemTarget()).rejects.toThrow(/directly to disk/);
+  });
+
+  it.each(['write', 'close'])('never confirms after %s failure', async method => {
+    const controlChannel = { readyState: 'open', send: vi.fn() };
+    const onComplete = vi.fn();
+    const onError = vi.fn();
+    const sink = createSink({ controlChannel, onComplete, onError });
+    const stream = { write: vi.fn(), close: vi.fn(), abort: vi.fn() };
+    stream[method].mockRejectedValue(new Error('disk error'));
+    sink.writableStream = stream;
+    await sink.handleFrameData(encodeFrame(new Uint8Array(3), 0, true));
+    expect(onError).toHaveBeenCalledOnce();
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(stream.abort).toHaveBeenCalledOnce();
+    expect(controlChannel.send).not.toHaveBeenCalledWith(expect.stringContaining('complete'));
+  });
+
+  it.each([[1, 3, true], [0, 2, true], [0, 4, true], [0, 3, false]])('rejects invalid frames %s %s %s', async (offset, size, final) => {
+    const sink = createSink();
+    await sink.handleFrameData(encodeFrame(new Uint8Array(size), offset, final));
+    expect(sink.isCancelled).toBe(true);
+    expect(sink.isCompleted).toBe(false);
+  });
+
+  it('aborts pending writes on cancellation without sending a late receipt', async () => {
+    const controlChannel = { readyState: 'open', send: vi.fn() };
+    const sink = createSink({ controlChannel });
+    let release;
+    const stream = { write: () => new Promise(resolve => { release = resolve; }), abort: vi.fn(), close: vi.fn() };
+    sink.writableStream = stream;
+    const done = sink.handleFrameData(encodeFrame(new Uint8Array(3), 0, true));
+    await Promise.resolve();
+    sink.cancel(false);
+    release();
+    await done;
+    expect(stream.abort).toHaveBeenCalledOnce();
+    expect(stream.close).not.toHaveBeenCalled();
+    expect(controlChannel.send).not.toHaveBeenCalled();
+  });
+
+  it('acknowledges disk bytes only after the batch resolves', async () => {
+    const size = 1024 * 1024;
+    let release;
+    const controlChannel = { readyState: 'open', send: vi.fn() };
+    const sink = createSink({ manifest: { files: [{ size }], totalSize: size }, controlChannel });
+    sink.writableStream = { write: () => new Promise(resolve => { release = resolve; }), close: vi.fn() };
+    const done = sink.handleFrameData(encodeFrame(new Uint8Array(size), 0, true));
+    await Promise.resolve();
+    expect(controlChannel.send).not.toHaveBeenCalled();
+    release();
+    await done;
+    expect(controlChannel.send.mock.calls.map(([raw]) => JSON.parse(raw).type)).toEqual(['progress', 'complete']);
   });
 
   it('reports write failures from the file handle', async () => {

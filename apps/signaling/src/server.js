@@ -22,7 +22,7 @@ export function createServer(port = 8787) {
   const handleStaticFiles = createStaticHandler({ distDir: DIST_DIR });
 
   const server = http.createServer(async (req, res) => {
-    const protocol = req.headers['x-forwarded-proto'] || 'http';
+    const protocol = req.socket.encrypted ? 'https' : 'http';
     const host = req.headers.host || `localhost:${port}`;
     const url = new URL(req.url, `${protocol}://${host}`);
 
@@ -31,9 +31,15 @@ export function createServer(port = 8787) {
     if (handleAnalyticsProxy(req, res, url)) return;
     if (handleFeedback(req, res, url)) return;
 
+    if (url.pathname.startsWith('/test/') && env.NODE_ENV !== 'test') {
+      res.writeHead(404).end();
+      return;
+    }
+
     if (url.pathname === '/test/shutdown') {
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json');
+      res.end('{}');
       try {
         wss.close();
       } catch (err) {

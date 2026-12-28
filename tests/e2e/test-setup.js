@@ -6,6 +6,9 @@ export async function setupWorkerContext({ browser, context, request }, testInfo
     try {
       await context.addInitScript((idx) => {
         window.__TEST_WORKER_INDEX__ = idx;
+        // Headless Chromium cancels native pickers. Exercise the browser download
+        // path explicitly. Disk writes and cancellation have dedicated sink tests.
+        delete window.showSaveFilePicker;
         try {
           localStorage.setItem('onshare-consent', 'accepted');
         } catch {
@@ -31,6 +34,9 @@ export async function setupWorkerContext({ browser, context, request }, testInfo
       const ctx = await originalNewContext(merged);
       await ctx.addInitScript((idx) => {
         window.__TEST_WORKER_INDEX__ = idx;
+        // Headless Chromium cancels native pickers. Exercise the browser download
+        // path explicitly. Disk writes and cancellation have dedicated sink tests.
+        delete window.showSaveFilePicker;
         try {
           localStorage.setItem('onshare-consent', 'accepted');
         } catch {
