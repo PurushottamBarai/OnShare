@@ -14,7 +14,7 @@ export const SERVICE_CONFIG = deepFreeze({
   app: {
     codeAllocationAttempts: 5,
     feedbackNameMaxLength: 100,
-    feedbackMessageMaxLength: 2500,
+    feedbackMessageMaxLength: 2000,
     feedbackEmailMaxLength: 120,
   },
   rateLimit: {

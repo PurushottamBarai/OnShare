@@ -15,7 +15,7 @@ export default function Feedback() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!name.trim() || !message.trim()) return;
+    if (!name.trim() || !message.trim() || message.length > 2000) return;
 
     setLoading(true);
     setStatus(null);
@@ -156,7 +156,7 @@ export default function Feedback() {
                   maxLength={2000}
                   placeholder={t('feedbackPage.yourMessagePlaceholder')}
                   value={message}
-                  onChange={(e) => setMessage(e.target.value)}
+                  onChange={(e) => setMessage(e.target.value.slice(0, 2000))}
                   disabled={loading}
                   className="w-full px-4 py-3 bg-bg-elevated text-text-primary rounded-button border border-border-subtle focus:outline-none focus:border-accent-primary resize-y min-h-[120px] text-sm"
                 />
@@ -164,7 +164,7 @@ export default function Feedback() {
 
               <button
                 type="submit"
-                disabled={loading || !name.trim() || !message.trim()}
+                disabled={loading || !name.trim() || !message.trim() || message.length > 2000}
                 className="w-full py-3.5 px-6 rounded-button bg-accent-primary text-bg-base font-semibold flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-colors shadow-sm"
               >
                 {loading ? (
