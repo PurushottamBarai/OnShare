@@ -28,6 +28,8 @@ export default function DashboardReceive({ onTextSessionActive }) {
   const [isJoining, setIsJoining] = useState(false);
   const isJoiningRef = useRef(false);
   const joinTimeoutRef = useRef(null);
+  const codeTimeoutRef = useRef(null);
+  const releaseTimeoutRef = useRef(null);
 
   const signalingRef = useRef(null);
   const peerManagerRef = useRef(null);
@@ -45,6 +47,14 @@ export default function DashboardReceive({ onTextSessionActive }) {
 
   const initReceiver = (forceNew = false) => {
     cleanup();
+    setCode(null);
+    setCopied(false);
+    setJoinError(null);
+    if (forceNew) {
+      setJoinCode('');
+      setIsJoining(false);
+      isJoiningRef.current = false;
+    }
     updateReceiverState('CONNECTING');
     setErrorMessage(null);
     setManifest(null);
@@ -69,8 +79,27 @@ export default function DashboardReceive({ onTextSessionActive }) {
 
     const client = new SignalingClient();
     signalingRef.current = client;
+    const listen = (event, handler) => client.on(event, payload => {
+      if (signalingRef.current === client) handler(payload);
+    });
+    const fail = message => {
+      if (signalingRef.current !== client) return;
+      if (['DONE', 'DECLINED', 'TEXT_ACTIVE'].includes(receiverStateRef.current)) return;
+      if (receiverStateRef.current === 'TRANSFERRING') {
+        setTransferStatus({ isActive: false, role: 'receiver' });
+      }
+      cleanup();
+      setIsJoining(false);
+      isJoiningRef.current = false;
+      updateReceiverState('FAILED');
+      setErrorMessage(message);
+    };
+    codeTimeoutRef.current = setTimeout(() => {
+      fail('Receiving a new code timed out. Please try again.');
+    }, APP_CONFIG.webrtc.negotiationTimeoutMs);
 
-    client.on('receiver.created', (payload) => {
+    listen('receiver.created', (payload) => {
+      clearTimeout(codeTimeoutRef.current);
       setCode(payload.code);
       updateReceiverState('WAITING');
       try {
@@ -86,7 +115,10 @@ export default function DashboardReceive({ onTextSessionActive }) {
       }
     });
 
-    client.on('receiver.matched', (payload) => {
+    listen('receiver.matched', (payload) => {
+      clearTimeout(codeTimeoutRef.current);
+      // Once matched, the code is consumed and cannot be resumed.
+      try { sessionStorage.removeItem('onshare_receiver_code'); } catch { /* Storage unavailable */ }
       if (joinTimeoutRef.current) {
         clearTimeout(joinTimeoutRef.current);
         joinTimeoutRef.current = null;
@@ -107,44 +139,36 @@ export default function DashboardReceive({ onTextSessionActive }) {
           setManifest(manifestData);
           updateReceiverState('AWAITING_ACCEPT');
         },
-        onControlMessage: () => {},
-        onStateChange: (state) => {
-          const current = receiverStateRef.current;
-          if (current === 'DONE' || current === 'DECLINED' || current === 'TEXT_ACTIVE') {
-            return;
-          }
+        onStateChange: (state, reason) => {
           if (state === 'DECLINED') updateReceiverState('DECLINED');
           if (state === 'FAILED' || state === 'CLOSED') {
-            receiverSinkRef.current?.cancel(false);
-            setTransferStatus({ isActive: false, role: 'receiver' });
-            updateReceiverState('FAILED');
-            setErrorMessage('Connection was interrupted or closed by the sender. Please try again.');
+            fail(reason || 'Connection was interrupted or closed by the sender. Please try again.');
           }
         },
       });
       peerManagerRef.current.init();
     });
 
-    client.on('signal', (msg) => {
+    listen('signal', (msg) => {
       peerManagerRef.current?.handleSignal(msg);
     });
 
-    client.on('peer.left', () => {
-      peerManagerRef.current?.setState('FAILED');
-      peerManagerRef.current?.close();
+    listen('peer.left', () => fail('Sender disconnected.'));
+    listen('session.closed', payload => {
+      fail(payload.reason === 'sender_ended' ? 'Sender ended the session.' : 'Sender disconnected.');
     });
-
-    client.on('session.closed', (payload) => {
-      const current = receiverStateRef.current;
-      if (current !== 'DONE' && current !== 'DECLINED' && current !== 'TEXT_ACTIVE') {
-        receiverSinkRef.current?.cancel(false);
-        setTransferStatus({ isActive: false, role: 'receiver' });
-        updateReceiverState('FAILED');
-        setErrorMessage(payload.reason === 'sender_ended' ? 'Sender ended the session.' : 'Sender disconnected.');
+    listen('joinClose', () => {
+      if (['MATCHED', 'AWAITING_ACCEPT'].includes(receiverStateRef.current)) {
+        fail('Connection to the sender closed. Please try again.');
+      }
+    });
+    listen('close', () => {
+      if (['CONNECTING', 'WAITING'].includes(receiverStateRef.current)) {
+        fail('Connection to the server closed. Please try again.');
       }
     });
 
-    client.on('error', (payload) => {
+    listen('error', (payload) => {
       if (joinTimeoutRef.current) {
         clearTimeout(joinTimeoutRef.current);
         joinTimeoutRef.current = null;
@@ -155,14 +179,17 @@ export default function DashboardReceive({ onTextSessionActive }) {
         setJoinError(payload.message || 'Invalid or expired code');
         return;
       }
-      updateReceiverState('FAILED');
-      setErrorMessage(payload.message || 'An error occurred.');
+      fail(payload.message || 'An error occurred.');
     });
 
     client.connectReceiver(cachedReceiver);
   };
 
   const cleanup = () => {
+    const client = signalingRef.current;
+    signalingRef.current = null;
+    clearTimeout(codeTimeoutRef.current);
+    clearTimeout(releaseTimeoutRef.current);
     if (joinTimeoutRef.current) {
       clearTimeout(joinTimeoutRef.current);
       joinTimeoutRef.current = null;
@@ -174,8 +201,7 @@ export default function DashboardReceive({ onTextSessionActive }) {
       peerManagerRef.current.close();
       peerManagerRef.current = null;
     }
-    signalingRef.current?.close();
-    signalingRef.current = null;
+    client?.close();
   };
 
   const initReceiverRef = useRef(initReceiver);
@@ -215,6 +241,9 @@ export default function DashboardReceive({ onTextSessionActive }) {
     e.preventDefault();
     const cleanCode = joinCode.replace(/\D/g, '');
     if (cleanCode.length !== 6 || isJoining) return;
+    if (!signalingRef.current || signalingRef.current.socket?.readyState > 1) {
+      initReceiver();
+    }
     setJoinError(null);
     setIsJoining(true);
     isJoiningRef.current = true;
@@ -230,108 +259,79 @@ export default function DashboardReceive({ onTextSessionActive }) {
       }
     }, APP_CONFIG.ui.joinTimeoutMs);
 
-    if (!signalingRef.current || signalingRef.current.socket?.readyState > 1) {
-      initReceiver();
+    if (!signalingRef.current?.joinBroadcast(cleanCode)) {
+      clearTimeout(joinTimeoutRef.current);
+      isJoiningRef.current = false;
+      setIsJoining(false);
+      setJoinError('Could not connect. Please try again.');
     }
-    signalingRef.current?.joinBroadcast(cleanCode);
   };
 
   const handleAccept = async () => {
     if (!peerManagerRef.current || receiverSinkRef.current) return;
 
-    if (manifest?.mode === 'text') {
-      peerManagerRef.current.acceptTransfer();
+    const pm = peerManagerRef.current;
+    if (pm.receivedTransferId !== manifest?.transferId) return;
+    if (manifest.mode === 'text') {
+      if (!pm.acceptTransfer()) return;
       updateReceiverState('TEXT_ACTIVE');
-
-      const pm = peerManagerRef.current;
-      const notifyTextSession = () => {
-        if (onTextSessionActive) {
-          onTextSessionActive(pm);
-        }
-      };
-
-      if (pm.textChannel) {
-        notifyTextSession();
-      } else {
-        const poll = setInterval(() => {
-          if (pm.textChannel) {
-            clearInterval(poll);
-            notifyTextSession();
-          }
-        }, APP_CONFIG.ui.channelPollMs);
-        setTimeout(() => clearInterval(poll), APP_CONFIG.ui.channelPollTimeoutMs);
-      }
+      onTextSessionActive?.(pm);
       return;
     }
 
-    const pm = peerManagerRef.current;
-    const startTransfer = () => {
-      if (peerManagerRef.current !== pm || pm.receivedTransferId !== manifest.transferId || receiverSinkRef.current) return;
-      const sink = new ReceiverSink({
-        manifest,
-        controlChannel: pm.controlChannel,
-        dataChannel: pm.dataChannel,
-        onProgress: (p) => {
-          setTransferProgress(p);
-          setTransferStatus({ isActive: true, role: 'receiver', progress: p.percent });
-        },
-        onComplete: () => {
-          updateReceiverState('DONE');
-          setTransferStatus({ isActive: false, role: 'receiver', progress: 100 });
-          try {
-            if (typeof window !== 'undefined' && window.sessionStorage) {
-              sessionStorage.removeItem('onshare_receiver_code');
-            }
-          } catch {
-            void 0;
+    const sink = new ReceiverSink({
+      manifest,
+      controlChannel: pm.controlChannel,
+      dataChannel: pm.dataChannel,
+      onProgress: (p) => {
+        setTransferProgress(p);
+        setTransferStatus({ isActive: true, role: 'receiver', progress: p.percent });
+      },
+      onComplete: () => {
+        updateReceiverState('DONE');
+        setTransferStatus({ isActive: false, role: 'receiver', progress: 100 });
+        try {
+          if (typeof window !== 'undefined' && window.sessionStorage) {
+            sessionStorage.removeItem('onshare_receiver_code');
           }
-          // Let the ordered control channel finish delivering the final receipt.
-          pm.setState('DONE');
-          const release = () => {
-            if (peerManagerRef.current !== pm) return;
-            pm.close();
-            peerManagerRef.current = null;
-            signalingRef.current?.close();
-          };
-          pm.onControlMessage = data => {
-            if (data.type === 'complete_ack' && data.transferId === manifest.transferId) release();
-          };
-          setTimeout(release, 5000);
-        },
-        onError: (err) => {
-          updateReceiverState('FAILED');
-          setTransferStatus({ isActive: false, role: 'receiver' });
-          setErrorMessage(err.message || 'File transfer failed');
-        },
-      });
-      receiverSinkRef.current = sink;
-
-      sink.initFileSystemTarget().then(() => {
-        if (receiverSinkRef.current !== sink || sink.isCancelled || pm.receivedTransferId !== manifest.transferId) return;
-        pm.acceptTransfer();
-        updateReceiverState('TRANSFERRING');
-      }).catch(err => {
-        if (receiverSinkRef.current !== sink) return;
-        if (err.name === 'AbortError') updateReceiverState('DECLINED');
-        else sink.fail(err);
-      });
-    };
-
-    if (pm.dataChannel) {
-      startTransfer();
-    } else {
-      const poll = setInterval(() => {
-        if (pm.dataChannel) {
-          clearInterval(poll);
-          startTransfer();
+        } catch {
+          void 0;
         }
-      }, APP_CONFIG.ui.channelPollMs);
-      setTimeout(() => clearInterval(poll), APP_CONFIG.ui.channelPollTimeoutMs);
-    }
+        // Let the ordered control channel finish delivering the final receipt.
+        pm.setState('DONE');
+        const release = () => {
+          if (peerManagerRef.current !== pm) return;
+          cleanup();
+        };
+        pm.onControlMessage = data => {
+          if (data.type === 'complete_ack' && data.transferId === manifest.transferId) release();
+        };
+        releaseTimeoutRef.current = setTimeout(release, 5000);
+      },
+      onError: (err) => {
+        cleanup();
+        updateReceiverState('FAILED');
+        setTransferStatus({ isActive: false, role: 'receiver' });
+        setErrorMessage(err.message || 'File transfer failed');
+      },
+    });
+    receiverSinkRef.current = sink;
+
+    sink.initFileSystemTarget().then(() => {
+      if (receiverSinkRef.current !== sink || sink.isCancelled || pm.receivedTransferId !== manifest.transferId) return;
+      if (pm.acceptTransfer()) updateReceiverState('TRANSFERRING');
+    }).catch(err => {
+      if (receiverSinkRef.current !== sink) return;
+      if (err.name === 'AbortError') {
+        cleanup();
+        updateReceiverState('DECLINED');
+      } else sink.fail(err);
+    });
   };
 
   const handleDecline = () => {
     peerManagerRef.current?.declineTransfer();
+    cleanup();
     updateReceiverState('DECLINED');
   };
 
@@ -471,7 +471,7 @@ export default function DashboardReceive({ onTextSessionActive }) {
             </div>
             <button
               type="button"
-              onClick={handleDecline}
+              onClick={() => initReceiver(true)}
               className="text-xs px-3 py-1.5 rounded bg-bg-elevated hover:bg-bg-elevated/80 border border-border-subtle text-text-secondary hover:text-status-error transition-colors cursor-pointer"
             >
               Cancel
@@ -573,7 +573,7 @@ export default function DashboardReceive({ onTextSessionActive }) {
                   )}
                 </div>
              </div>
-             <button onClick={initReceiver} className="text-xs px-3 py-1.5 rounded bg-bg-surface border border-border-subtle hover:border-accent-primary transition-colors cursor-pointer text-text-primary flex-shrink-0 self-center">
+             <button onClick={() => initReceiver(true)} className="text-xs px-3 py-1.5 rounded bg-bg-surface border border-border-subtle hover:border-accent-primary transition-colors cursor-pointer text-text-primary flex-shrink-0 self-center">
               Retry
             </button>
           </div>

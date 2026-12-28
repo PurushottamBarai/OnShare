@@ -45,6 +45,56 @@ test.describe('Part 3 Handshake: Two-tab Receiver and Sender connection', () => 
     }
   });
 
+  for (const action of ['Cancel', 'Timeout']) {
+    test(action + ' frees a stalled negotiation and allows a fresh match without reload', async ({ browser }) => {
+      const receiver = await (await browser.newContext()).newPage();
+      if (action === 'Timeout') await receiver.clock.install();
+      await receiver.goto('/receive');
+      const display = receiver.getByTestId('receive-code');
+      await expect(display).toHaveText(/\d{3} \d{3}/);
+      const original = await display.innerText();
+
+      const sender = await (await browser.newContext()).newPage();
+      await sender.addInitScript(() => {
+        // Hold the first offer before a control channel can exist.
+        const proto = RTCPeerConnection.prototype;
+        const createOffer = proto.createOffer;
+        proto.createOffer = function () {
+          proto.createOffer = createOffer;
+          return new Promise(() => {});
+        };
+      });
+      await sender.goto('/send');
+      await sender.setInputFiles('input[type="file"]', {
+        name: 'retry.txt', mimeType: 'text/plain', buffer: Buffer.from('retry'),
+      });
+      const match = async code => {
+        await sender.locator('input[type="text"][maxLength="6"]:visible').fill(code.replace(/\s/g, ''));
+        await sender.locator('button[type="submit"]:visible').click();
+      };
+      await match(original);
+      const cancel = receiver.getByRole('button', { name: 'Cancel', exact: true });
+      await expect(cancel).toBeVisible();
+      await expect.poll(() => receiver.evaluate(() =>
+        [...window.__activePeerManagers].some(pm => pm.signalingClient.joinSocket?.readyState === WebSocket.OPEN)
+      )).toBe(true);
+      if (action === 'Cancel') {
+        await cancel.click();
+      } else {
+        await receiver.clock.fastForward(31000);
+        await expect(receiver.getByText(/negotiation timed out/i)).toBeVisible();
+        await receiver.getByRole('button', { name: 'Retry' }).click();
+      }
+      await expect(display).toHaveText(/\d{3} \d{3}/);
+      await expect(display).not.toHaveText(original);
+      for (const page of [sender, receiver]) {
+        await expect.poll(() => page.evaluate(() => window.__activePeerManagers.size)).toBe(0);
+      }
+      await match(await display.innerText());
+      await expect(receiver.getByTestId('receive-accept-btn')).toBeVisible({ timeout: 10000 });
+    });
+  }
+
   test('handles wrong-code error path on sender side', async ({ page }) => {
     await page.goto('/send');
     

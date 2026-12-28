@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { APP_CONFIG } from '../../apps/web/src/config.js';
 import { PeerManager } from '../../apps/web/src/webrtc/PeerManager.js';
 
 function createChannel() {
@@ -34,6 +35,102 @@ describe('PeerManager resilience', () => {
     vi.clearAllTimers();
     vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const deadline = APP_CONFIG.webrtc.negotiationTimeoutMs;
+
+  function installPeer(pc) {
+    pc.createDataChannel = vi.fn(label => ({ ...createChannel(), readyState: 'connecting', label }));
+    vi.stubGlobal('RTCPeerConnection', vi.fn(() => pc));
+  }
+
+  it('times out a connected peer still missing its manifest and clears retries', async () => {
+    const pc = createPeer({ connectionState: 'connected' });
+    installPeer(pc);
+    const onStateChange = vi.fn();
+    const pm = new PeerManager({ role: 'receiver', onStateChange });
+    await pm.init();
+    pc.onconnectionstatechange();
+    pc.ondatachannel({ channel: { ...createChannel(), label: 'control' } });
+    await vi.advanceTimersByTimeAsync(deadline - 1);
+    expect(onStateChange).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onStateChange).toHaveBeenCalledWith('FAILED', expect.stringMatching(/timed out/));
+    expect(vi.getTimerCount()).toBe(0);
+    pm.close();
+  });
+
+  it.each(['files', 'text'])('waits for the correct %s channel and never times out user acceptance', async mode => {
+    const pc = createPeer({ connectionState: 'connected' });
+    installPeer(pc);
+    const onManifest = vi.fn();
+    const pm = new PeerManager({ role: 'receiver', onManifest });
+    await pm.init();
+    const control = { ...createChannel(), label: 'control' };
+    pc.ondatachannel({ channel: control });
+    pc.ondatachannel({ channel: { ...createChannel(), label: mode === 'text' ? 'data' : 'text' } });
+    const manifest = { type: 'manifest', mode, transferId: 'current' };
+    control.onmessage({ data: JSON.stringify(manifest) });
+    const required = { ...createChannel(), label: mode === 'text' ? 'text' : 'data', readyState: 'connecting' };
+    pc.ondatachannel({ channel: required });
+    expect(onManifest).not.toHaveBeenCalled();
+    expect(control.send).not.toHaveBeenCalledWith(expect.stringContaining('manifest_ack'));
+    required.readyState = 'open';
+    required.onopen();
+    expect(onManifest).toHaveBeenCalledOnce();
+    expect(control.send).toHaveBeenCalledWith(expect.stringContaining('manifest_ack'));
+    await vi.advanceTimersByTimeAsync(deadline * 2);
+    expect(pm.state).toBe('WAITING_ACCEPT');
+    expect(pm.acceptTransfer()).toBe(true);
+    pm.close();
+  });
+
+  it('cleans up before the control channel opens and ignores a late offer', async () => {
+    const pc = createPeer({ connectionState: 'connecting' });
+    installPeer(pc);
+    let finish;
+    pc.createOffer.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    const signalingClient = createSignalingClient();
+    const onStateChange = vi.fn();
+    const pm = new PeerManager({ role: 'sender', signalingClient, onStateChange });
+    const pending = pm.init({ transferId: 'pending' });
+    pm.pendingCandidates.push({});
+    pm.declineTransfer();
+    finish({ type: 'offer', sdp: 'late' });
+    await pending;
+    await vi.advanceTimersByTimeAsync(deadline * 2);
+    expect(pc.close).toHaveBeenCalledOnce();
+    expect(pm.pendingCandidates).toHaveLength(0);
+    expect(pc.setLocalDescription).not.toHaveBeenCalled();
+    expect(signalingClient.sendSignal).not.toHaveBeenCalled();
+    expect(onStateChange).toHaveBeenCalledOnce();
+    expect(onStateChange).toHaveBeenCalledWith('DECLINED', null);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('fails promptly when the initial offer is rejected', async () => {
+    const pc = createPeer({ connectionState: 'connecting' });
+    installPeer(pc);
+    pc.createOffer.mockRejectedValue(new Error('offer failed'));
+    const pm = new PeerManager({ role: 'sender', signalingClient: createSignalingClient() });
+    await pm.init({ transferId: 'failed-offer' });
+    expect(pm.state).toBe('FAILED');
+    expect(vi.getTimerCount()).toBe(0);
+    pm.close();
+  });
+
+  it('bounds recovery even when the ICE restart promise never resolves', async () => {
+    const pm = new PeerManager({ role: 'sender', signalingClient: createSignalingClient() });
+    const pc = createPeer();
+    pc.createOffer.mockReturnValue(new Promise(() => {}));
+    pm.pc = pc;
+    pm.handleConnectionStateChange();
+    await vi.advanceTimersByTimeAsync(deadline);
+    expect(pc.restartIce).toHaveBeenCalledOnce();
+    expect(pm.state).toBe('FAILED');
+    expect(vi.getTimerCount()).toBe(0);
+    pm.close();
   });
 
   it('requires acceptance of the latest file selection', () => {

@@ -190,7 +190,7 @@ export class SignalingClient {
           this.sessionId = msg.payload.sessionId;
           this.iceServers = msg.payload.iceServers;
           this.emit('receiver.matched', msg.payload);
-          this.joinSession(msg.payload.sessionId, msg.payload.joinToken);
+          if (!this.isManualClose) this.joinSession(msg.payload.sessionId, msg.payload.joinToken);
           break;
 
         case 'session.receiverMatched':

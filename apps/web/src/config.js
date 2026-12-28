@@ -23,6 +23,7 @@ export const APP_CONFIG = deepFreeze({
         urls: STUN_URLS,
       },
     ],
+    negotiationTimeoutMs: 30000,
     disconnectGraceMs: 5000,
     maxRecoveryAttempts: 3,
     recoveryBaseDelayMs: 2000,
@@ -53,8 +54,6 @@ export const APP_CONFIG = deepFreeze({
   },
   ui: {
     copiedFeedbackMs: 2000,
-    channelPollMs: 20,
-    channelPollTimeoutMs: 10000,
     joinTimeoutMs: 10000,
     lockoutTickMs: 1000,
   },

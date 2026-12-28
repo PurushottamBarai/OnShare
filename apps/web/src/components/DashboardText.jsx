@@ -95,6 +95,14 @@ const DashboardText = forwardRef((props, ref) => {
       setBroadcastCode(payload.code);
     });
 
+    const releasePeer = (id) => {
+      textSessionRef.current?.removePeer(id);
+      peerManagersRef.current.get(id)?.close();
+      peerManagersRef.current.delete(id);
+      setReceivers(prev => prev.filter(r => r.id !== id));
+      if (peerManagersRef.current.size === 0) setTransferStatus({ isActive: false });
+    };
+
     client.on('session.receiverMatched', (payload) => {
       const { receiverId } = payload;
       setCodeEntry('');
@@ -106,6 +114,12 @@ const DashboardText = forwardRef((props, ref) => {
         role: 'sender',
         iceServers: (payload.iceServers && payload.iceServers.length > 0) ? payload.iceServers : client.iceServers,
         signalingClient: client,
+        onStateChange: (state, reason) => {
+          if (!['FAILED', 'DECLINED', 'CLOSED'].includes(state)) return;
+          if (state === 'FAILED') setCodeError(reason || 'Connection failed. Please try again.');
+          client.removeReceiver(receiverId);
+          releasePeer(receiverId);
+        },
         onChannelsReady: ({ textChannel, controlChannel }) => {
           if (textSessionRef.current) {
             textSessionRef.current.addPeer(receiverId, textChannel, controlChannel, () => pm.pc?.sctp?.maxMessageSize);
@@ -123,18 +137,7 @@ const DashboardText = forwardRef((props, ref) => {
       pm?.handleSignal(msg);
     });
 
-    client.on('peer.left', (payload) => {
-      textSessionRef.current?.removePeer(payload.peerId);
-      peerManagersRef.current.get(payload.peerId)?.close();
-      peerManagersRef.current.delete(payload.peerId);
-      setReceivers(prev => {
-        const updated = prev.filter(r => r.id !== payload.peerId);
-        if (updated.length === 0) {
-          setTransferStatus({ isActive: false });
-        }
-        return updated;
-      });
-    });
+    client.on('peer.left', payload => releasePeer(payload.peerId));
 
     client.on('error', (payload) => {
       if (payload.code === 'RATE_LIMITED') {
