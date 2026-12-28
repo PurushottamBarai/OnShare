@@ -12,7 +12,7 @@ export default function HowItWorks() {
   const faqs = [
     {
       q: t('howItWorks.faq1Q', 'Is there any file size limit on OnShare?'),
-      a: t('howItWorks.faq1A', 'On Chromium-based browsers (Chrome, Edge, Brave, Opera), OnShare utilizes the File System Access API to stream incoming chunks straight to disk. This enables transfers of up to 40 GB per file with zero browser memory exhaustion. On browsers without File System Access API (such as iOS Safari), files are assembled in memory up to 2 GB.')
+      a: t('howItWorks.faq1A', 'On Chromium-based browsers (Chrome, Edge, Brave, Opera), OnShare utilizes the File System Access API to stream incoming chunks straight to disk. This enables transfers of up to 40 GB per file with zero browser memory exhaustion. On browsers without File System Access API (such as iOS Safari), files are assembled in memory up to 128 MiB.')
     },
     {
       q: t('howItWorks.faq2Q', 'Do my files or text pass through your servers?'),

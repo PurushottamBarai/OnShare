@@ -160,7 +160,7 @@
     "faq1Q": "Wie überträgt OnShare Dateien ohne Cloud-Speicher?",
     "faq1A": "OnShare nutzt WebRTC, einen offenen Webstandard. Der Signalisierungsserver tauscht nur Metadaten aus. Die tatsächlichen Dateien werden direkt über einen verschlüsselten Kanal zwischen beiden Browsern übertragen.",
     "faq2Q": "Gibt es ein Dateigrößenlimit bei OnShare?",
-    "faq2A": "In Chromium-Browsern unterstützt OnShare bis zu 40 GB über die native File System Access API. Auf anderen Browsern greift es sicher auf den verfügbaren Arbeitsspeicher zu.",
+    "faq2A": "In Chromium-Browsern unterstützt OnShare bis zu 40 GB über die native File System Access API. Auf anderen Browsern werden Dateien bis 128 MiB sicher im Arbeitsspeicher (Blob) zwischengespeichert.",
     "faq3Q": "Sind meine Dateien während der Übertragung verschlüsselt?",
     "faq3A": "Ja. Alle WebRTC-Verbindungen sind zwingend Ende-zu-Ende mit DTLS und AES-GCM 256-Bit verschlüsselt.",
     "faq4Q": "Kann ich Dateien zwischen Smartphone und Computer übertragen?",

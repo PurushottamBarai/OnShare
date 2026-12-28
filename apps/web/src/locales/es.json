@@ -74,7 +74,7 @@
     "faq1Q": "¿Cómo transfiere archivos OnShare sin almacenamiento en la nube?",
     "faq1A": "OnShare utiliza WebRTC (Web Real-Time Communication), un estándar web abierto compatible de forma nativa con Chromium, Safari, Firefox y Edge. Cuando el remitente y el receptor se conectan mediante un código de 6 dígitos, el servidor de señalización solo intercambia metadatos. Los datos reales se transmiten directamente entre los dos navegadores.",
     "faq2Q": "¿Hay un límite de tamaño de archivo en OnShare?",
-    "faq2A": "OnShare admite transferencias de hasta 40 GB en navegadores basados en Chromium mediante la API File System Access, escribiendo fragmentos directo a disco. En navegadores sin esta API, utiliza búfer en memoria según la RAM disponible.",
+    "faq2A": "OnShare admite transferencias de hasta 40 GB en navegadores basados en Chromium mediante la API File System Access, escribiendo fragmentos directo a disco. En navegadores sin esta API, los archivos de hasta 128 MiB se ensamblan en memoria (Blob).",
     "faq3Q": "¿Están cifrados mis archivos durante la transferencia?",
     "faq3A": "Sí. Todas las conexiones P2P de WebRTC están obligatoriamente cifradas de extremo a extremo mediante DTLS con cifrado AES-GCM de 256 bits. Ningún intermediario ni proveedor de internet puede interceptar sus archivos.",
     "faq4Q": "¿Puedo transferir archivos entre un teléfono y una computadora?",

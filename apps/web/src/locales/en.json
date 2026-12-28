@@ -193,7 +193,7 @@
     "faq1Q": "How does OnShare transfer files without cloud storage?",
     "faq1A": "OnShare uses WebRTC (Web Real-Time Communication), an open web standard supported natively by Chromium, Safari, Firefox, and Edge. When sender and receiver connect via a 6-digit pairing code, the signaling server only exchanges connection metadata (ICE candidates). The actual file bytes stream directly between the two browsers through an encrypted peer-to-peer data channel.",
     "faq2Q": "Is there a file size limit on OnShare?",
-    "faq2A": "OnShare supports transferring files up to 40 GB in Chromium-based browsers (Chrome, Edge, Brave, Opera) via the native File System Access API, which writes incoming chunks directly to disk instead of holding them in memory. In browsers where direct disk streaming is restricted, downloads fall back safely to in-memory Blob packaging for files up to available device memory.",
+    "faq2A": "OnShare supports transferring files up to 40 GB in Chromium-based browsers (Chrome, Edge, Brave, Opera) via the native File System Access API, which writes incoming chunks directly to disk instead of holding them in memory. In browsers where direct disk streaming is restricted, downloads fall back safely to in-memory Blob packaging for files up to 128 MiB.",
     "faq3Q": "Are my files encrypted during transfer?",
     "faq3A": "Yes. All WebRTC peer connections are mandatory end-to-end encrypted using DTLS (Datagram Transport Layer Security) with AES-GCM 256-bit cryptography. No third party, internet service provider, or signaling node can inspect, intercept, or tamper with your files in transit.",
     "faq4Q": "Can I transfer files between a phone and a computer?",

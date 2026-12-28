@@ -305,7 +305,7 @@ export default function Home() {
               </span>
             </summary>
             <p className="mt-3 text-sm text-text-secondary leading-relaxed">
-              {t('landing.faq2A', 'OnShare supports transferring files up to 40 GB in Chromium-based browsers (Chrome, Edge, Brave, Opera) via the native File System Access API, which writes incoming chunks directly to disk instead of holding them in memory. In browsers where direct disk streaming is restricted, downloads fall back safely to in-memory Blob packaging for files up to available device memory.')}
+              {t('landing.faq2A', 'OnShare supports transferring files up to 40 GB in Chromium-based browsers (Chrome, Edge, Brave, Opera) via the native File System Access API, which writes incoming chunks directly to disk instead of holding them in memory. In browsers where direct disk streaming is restricted, downloads fall back safely to in-memory Blob packaging for files up to 128 MiB.')}
             </p>
           </details>
 
