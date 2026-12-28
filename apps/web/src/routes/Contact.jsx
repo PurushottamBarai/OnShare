@@ -35,7 +35,7 @@ export default function Contact() {
     } catch (err) {
       log.error('Failed to submit contact request', err);
       setStatus('error');
-      setErrorMessage(t('feedbackPage.networkError', 'Network error. Please check your connection and try again.'));
+      setErrorMessage(t('contactPage.networkError', 'Network error. Please check your connection and try again.'));
     } finally {
       setLoading(false);
     }
@@ -48,7 +48,7 @@ export default function Contact() {
           {t('contactPage.title', 'Contact Us')}
         </h1>
         <p className="mt-3 text-white text-sm sm:text-base max-w-lg mx-auto px-4">
-          Have questions or need assistance? Reach out to us directly.
+          {t('contactPage.subtitle', 'Have questions or need assistance? Reach out to us directly.')}
         </p>
 
         <div className="absolute bottom-0 left-0 right-0 overflow-hidden leading-none pointer-events-none">
@@ -86,17 +86,17 @@ export default function Contact() {
               </svg>
             </div>
             <h2 className="text-2xl font-bold text-text-primary mb-2">
-              Message Sent!
+              {t('contactPage.successTitle', 'Message Sent!')}
             </h2>
             <p className="text-text-secondary text-sm mb-6">
-              Thank you for reaching out. We have received your message and will get back to you soon.
+              {t('contactPage.successDesc', 'Thank you for reaching out. We have received your message and will get back to you soon.')}
             </p>
             <button
               type="button"
               onClick={() => setStatus(null)}
               className="px-6 py-2.5 rounded-button bg-bg-elevated border border-border-subtle text-text-primary font-medium text-sm hover:border-accent-primary transition-colors cursor-pointer shadow-sm"
             >
-              Send Another Message
+              {t('contactPage.sendAnother', 'Send Another Message')}
             </button>
           </div>
         ) : (
@@ -116,14 +116,14 @@ export default function Contact() {
                   htmlFor="contact-name"
                   className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-2"
                 >
-                  Your Name
+                  {t('contactPage.nameLabel', 'Your Name')}
                 </label>
                 <input
                   id="contact-name"
                   type="text"
                   required
                   maxLength={100}
-                  placeholder="e.g. Alex"
+                  placeholder={t('contactPage.namePlaceholder', 'e.g. Alex')}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   disabled={loading}
@@ -136,14 +136,14 @@ export default function Contact() {
                   htmlFor="contact-email"
                   className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-2"
                 >
-                  {t('feedbackPage.yourEmail', 'Your Email (optional)')}
+                  {t('contactPage.emailLabel', 'Your Email (optional)')}
                 </label>
                 <input
                   id="contact-email"
                   type="email"
                   maxLength={120}
                   autoComplete="email"
-                  placeholder={t('feedbackPage.yourEmailPlaceholder', 'you@example.com')}
+                  placeholder={t('contactPage.emailPlaceholder', 'you@example.com')}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   disabled={loading}
@@ -157,7 +157,7 @@ export default function Contact() {
                     htmlFor="contact-message"
                     className="block text-xs font-bold text-text-secondary uppercase tracking-wider"
                   >
-                    Your Message
+                    {t('contactPage.messageLabel', 'Your Message')}
                   </label>
                   <span className="text-[11px] text-text-secondary font-mono">
                     {message.length} / 2000
@@ -168,7 +168,7 @@ export default function Contact() {
                   required
                   rows={5}
                   maxLength={2000}
-                  placeholder="How can we help you?"
+                  placeholder={t('contactPage.messagePlaceholder', 'How can we help you?')}
                   value={message}
                   onChange={(e) => setMessage(e.target.value.slice(0, 2000))}
                   disabled={loading}
@@ -187,14 +187,14 @@ export default function Contact() {
                       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
                     </svg>
-                    <span>Sending...</span>
+                    <span>{t('contactPage.sending', 'Sending...')}</span>
                   </>
                 ) : (
                   <>
                     <svg className="w-4 h-4 transform rotate-45 -ml-1 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
                     </svg>
-                    <span>Send Message</span>
+                    <span>{t('contactPage.submit', 'Send Message')}</span>
                   </>
                 )}
               </button>

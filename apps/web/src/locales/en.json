@@ -108,7 +108,20 @@
   "contactPage": {
     "title": "Contact",
     "desc1": "Have questions or need help with OnShare or our services? Use email:",
-    "desc2": "to reach out and we will be in touch with you as quickly as possible. For specific issues, make use of the following POCs for faster redressal."
+    "desc2": "to reach out and we will be in touch with you as quickly as possible. For specific issues, make use of the following POCs for faster redressal.",
+    "subtitle": "Have questions or need assistance? Reach out to us directly.",
+    "successTitle": "Message Sent!",
+    "successDesc": "Thank you for reaching out. We have received your message and will get back to you soon.",
+    "sendAnother": "Send Another Message",
+    "nameLabel": "Your Name",
+    "namePlaceholder": "e.g. Alex",
+    "emailLabel": "Your Email (optional)",
+    "emailPlaceholder": "you@example.com",
+    "messageLabel": "Your Message",
+    "messagePlaceholder": "How can we help you?",
+    "sending": "Sending...",
+    "submit": "Send Message",
+    "networkError": "Network error. Please check your connection and try again."
   },
   "feedbackPage": {
     "title": "Feedback",

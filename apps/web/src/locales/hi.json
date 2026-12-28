@@ -71,9 +71,22 @@
     "arch3Desc": "टेक्स्ट साझा करें मोड में, प्रतिभागी वास्तविक समय में साझा किए गए सादे - टेक्स्ट दस्तावेज़ को संपादित करते हैं। केंद्रीय समन्वय के बिना WebRTC टेक्स्ट डेटा चैनलों पर संघर्ष - मुक्त प्रतिकृति डेटा प्रकार (CRDTs) का उपयोग करके परिवर्तनों को निर्धारक रूप से विलय कर दिया जाता है।"
   },
   "contactPage": {
-    "title": "Contact",
-    "desc1": "Have questions or need help with OnShare or our services? Use email:",
-    "desc2": "to reach out and we will be in touch with you as quickly as possible. For specific issues, make use of the following POCs for faster redressal."
+    "title": "संपर्क करें",
+    "desc1": "OnShare या हमारी सेवाओं के बारे में प्रश्न हैं या सहायता चाहिए? ईमेल करें:",
+    "desc2": "नीचे दिए गए फ़ॉर्म से हमें सीधा संदेश भेजें और हम जल्द से जल्द आपसे संपर्क करेंगे। विशिष्ट समस्याओं के लिए तेज़ समाधान हेतु संपर्क व्यक्ति (POC) का उपयोग करें।",
+    "subtitle": "कोई प्रश्न है या सहायता चाहिए? सीधे हमसे संपर्क करें।",
+    "successTitle": "संदेश भेजा गया!",
+    "successDesc": "संपर्क करने के लिए धन्यवाद। हमें आपका संदेश मिल गया है और हम जल्द ही आपसे संपर्क करेंगे।",
+    "sendAnother": "दूसरा संदेश भेजें",
+    "nameLabel": "आपका नाम",
+    "namePlaceholder": "जैसे: अलेक्स",
+    "emailLabel": "आपका ईमेल (वैकल्पिक)",
+    "emailPlaceholder": "you@example.com",
+    "messageLabel": "आपका संदेश",
+    "messagePlaceholder": "हम आपकी कैसे सहायता कर सकते हैं?",
+    "sending": "भेजा जा रहा है...",
+    "submit": "संदेश भेजें",
+    "networkError": "नेटवर्क त्रुटि। कृपया अपना कनेक्शन जाँचें और फिर से प्रयास करें।"
   },
   "feedbackPage": {
     "title": "Feedback",
