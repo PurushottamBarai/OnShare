@@ -109,6 +109,7 @@ export default function DashboardSend() {
           if (['FAILED', 'DECLINED', 'CLOSED'].includes(state)) {
             client.removeReceiver(receiverId);
             releasePeer(receiverId);
+            setReceivers(prev => prev.filter(r => r.id !== receiverId || r.status === 'done'));
           }
           if (state === 'ACCEPTED') {
             if (offer && offer.manifest === pm.manifestToSend && !senderPipelinesRef.current.has(receiverId)) {
@@ -177,11 +178,7 @@ export default function DashboardSend() {
 
     client.on('peer.left', (payload) => {
       releasePeer(payload.peerId);
-      setReceivers(prev => prev.map(r => {
-        if (r.id !== payload.peerId) return r;
-        if (r.status === 'done') return r;
-        return { ...r, status: 'declined' };
-      }));
+      setReceivers(prev => prev.filter(r => r.id !== payload.peerId || r.status === 'done'));
     });
 
     client.on('error', (payload) => {

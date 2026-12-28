@@ -70,8 +70,13 @@ export class PeerManager {
     }
   }
 
+  isTerminated() {
+    return Boolean(this.isClosing || this.state === 'FAILED' || this.state === 'CLOSED');
+  }
+
   setState(newState, details = null) {
     if (this.isClosing || (this.state === 'DONE' && newState !== 'DONE')) return;
+    if (this.state === 'FAILED' && newState !== 'FAILED') return;
     this.state = newState;
     if (this.onStateChange) {
       this.onStateChange(newState, details);
@@ -121,15 +126,67 @@ export class PeerManager {
     if (this.isClosing || this.state === 'FAILED' || this.state === 'DONE') return;
     this.clearNegotiationTimer();
     clearTimeout(this.recoveryDeadline);
+    this.recoveryDeadline = null;
     this.clearManifestRetryTimer();
     this.clearManifestRequestTimer();
     this.clearRecoveryTimer();
     this.setConnectionPhase(CONNECTION_PHASE.FAILED, { reason });
     this.setState('FAILED', reason);
+    if (this.isClosing || this.state !== 'FAILED') return;
+    this.releaseResources();
+    this.onStateChange = null;
+    this.onControlMessage = null;
+    this.onChannelsReady = null;
+    this.onManifest = null;
+  }
+
+  releaseResources() {
+    this.clearNegotiationTimer();
+    clearTimeout(this.recoveryDeadline);
+    this.recoveryDeadline = null;
+    this.clearManifestRetryTimer();
+    this.clearManifestRequestTimer();
+    this.clearRecoveryTimer();
+    this.pendingCandidates.length = 0;
+    this.pendingManifest = null;
+    if (this.controlChannel) {
+      this.controlChannel.onopen = null;
+      this.controlChannel.onmessage = null;
+      this.controlChannel.onclose = null;
+      this.controlChannel.onerror = null;
+      try { this.controlChannel.close(); } catch (err) { log.debug('Failed to close control channel', err); }
+      this.controlChannel = null;
+    }
+    if (this.dataChannel) {
+      this.dataChannel.onopen = null;
+      this.dataChannel.onmessage = null;
+      this.dataChannel.onclose = null;
+      this.dataChannel.onerror = null;
+      try { this.dataChannel.close(); } catch (err) { log.debug('Failed to close data channel', err); }
+      this.dataChannel = null;
+    }
+    if (this.textChannel) {
+      this.textChannel.onopen = null;
+      this.textChannel.onmessage = null;
+      this.textChannel.onclose = null;
+      this.textChannel.onerror = null;
+      try { this.textChannel.close(); } catch (err) { log.debug('Failed to close text channel', err); }
+      this.textChannel = null;
+    }
+    if (this.pc) {
+      this.pc.onicecandidate = null;
+      this.pc.onconnectionstatechange = null;
+      this.pc.ondatachannel = null;
+      try { this.pc.close(); } catch (err) { log.debug('Failed to close peer connection', err); }
+      this.pc = null;
+    }
+    if (typeof window !== 'undefined' && window.__activePeerManagers) {
+      window.__activePeerManagers.delete(this);
+    }
   }
 
   scheduleRecovery(reason, delayOverride = null) {
-    if (this.isClosing || !this.pc) return;
+    if (this.isTerminated() || !this.pc) return;
     if (this.pc.connectionState === 'connected') {
       this.markConnected();
       return;
@@ -168,7 +225,7 @@ export class PeerManager {
   }
 
   async attemptRecovery(reason) {
-    if (this.isClosing || !this.pc) return;
+    if (this.isTerminated() || !this.pc) return;
     if (this.pc.connectionState === 'connected') {
       this.markConnected();
       return;
@@ -196,7 +253,7 @@ export class PeerManager {
   }
 
   async restartIceAndRenegotiate() {
-    if (this.isClosing || !this.pc) return;
+    if (this.isTerminated() || !this.pc) return;
     if (!this.pc.remoteDescription || this.pc.signalingState !== 'stable') {
       log.warn('Delaying ICE restart until signaling is stable', undefined, {
         peerId: this.peerId,
@@ -211,13 +268,13 @@ export class PeerManager {
         this.pc.restartIce();
       }
       const offer = await this.pc.createOffer({ iceRestart: true });
-      if (this.isClosing) return;
+      if (this.isTerminated() || !this.pc) return;
       if (this.pc.signalingState !== 'stable') {
         this.scheduleRecovery('signaling_busy');
         return;
       }
       await this.pc.setLocalDescription(offer);
-      if (this.isClosing) return;
+      if (this.isTerminated() || !this.pc) return;
       this.signalingClient.sendSignal('signal.offer', this.peerId, offer);
       log.debug('Sent ICE restart offer', {
         peerId: this.peerId,
@@ -225,7 +282,7 @@ export class PeerManager {
       });
       this.scheduleRecovery('renegotiation_pending');
     } catch (err) {
-      if (this.isClosing) return;
+      if (this.isTerminated()) return;
       log.error('ICE restart negotiation failed', err, {
         peerId: this.peerId,
         attempt: this.recoveryAttempts,
@@ -235,7 +292,7 @@ export class PeerManager {
   }
 
   handleConnectionStateChange() {
-    if (this.isClosing || !this.pc) return;
+    if (this.isTerminated() || !this.pc) return;
     const pcState = this.pc.connectionState;
 
     if (pcState === 'connected') {
@@ -262,12 +319,12 @@ export class PeerManager {
   }
 
   async init(manifestToSend = null) {
-    if (this.isClosing) return;
+    if (this.isTerminated()) return;
     this.startNegotiationTimer();
     try {
       await this.initializePeer(manifestToSend);
     } catch (err) {
-      if (this.isClosing) return;
+      if (this.isTerminated()) return;
       log.error('Could not initialize peer connection', err);
       this.failConnection('Connection negotiation failed. Please try again.');
     }
@@ -315,15 +372,15 @@ export class PeerManager {
       }
 
       const offer = await this.pc.createOffer();
-      if (this.isClosing) return;
+      if (this.isTerminated() || !this.pc) return;
       await this.pc.setLocalDescription(offer);
-      if (this.isClosing) return;
+      if (this.isTerminated() || !this.pc) return;
       if (this.signalingClient.sendSignal('signal.offer', this.peerId, offer) === false) {
         this.failConnection('Could not send connection offer. Please try again.');
       }
     } else {
       this.pc.ondatachannel = (event) => {
-        if (this.isClosing) {
+        if (this.isTerminated()) {
           event.channel.close();
           return;
         }
@@ -367,7 +424,7 @@ export class PeerManager {
 
   presentManifest() {
     const manifest = this.pendingManifest;
-    if (this.isClosing || !manifest || this.controlChannel?.readyState !== 'open') return;
+    if (this.isTerminated() || !manifest || this.controlChannel?.readyState !== 'open') return;
     const channel = manifest.mode === 'text' ? this.textChannel : this.dataChannel;
     if (channel?.readyState !== 'open') return;
 
@@ -440,7 +497,7 @@ export class PeerManager {
     this.manifestRetryTimer = setTimeout(() => {
       this.manifestRetryTimer = null;
       if (
-        this.isClosing
+        this.isTerminated()
         || this.state !== 'WAITING_ACCEPT'
         || this.role !== 'sender'
         || channel.readyState !== 'open'
@@ -467,7 +524,7 @@ export class PeerManager {
     const delay = Math.min(webrtc.manifestRetryBaseMs * (2 ** attempt), webrtc.manifestRetryMaxMs);
     this.manifestRequestTimer = setTimeout(() => {
       this.manifestRequestTimer = null;
-      if (this.isClosing || this.hasReceivedManifest || channel.readyState !== 'open') {
+      if (this.isTerminated() || this.hasReceivedManifest || channel.readyState !== 'open') {
         return;
       }
       this.requestManifestIfReady(channel);
@@ -508,7 +565,7 @@ export class PeerManager {
     }
 
     channel.onopen = () => {
-      if (this.isClosing) return;
+      if (this.isTerminated()) return;
       this.startControlFlow(channel);
     };
 
@@ -517,7 +574,7 @@ export class PeerManager {
     }
 
     channel.onmessage = (event) => {
-      if (this.isClosing) return;
+      if (this.isTerminated()) return;
       try {
         const data = JSON.parse(event.data);
 
@@ -578,7 +635,7 @@ export class PeerManager {
     channel.onclose = () => {
       this.clearManifestRetryTimer();
       this.clearManifestRequestTimer();
-      if (!this.isClosing && !['DECLINED', 'DONE', 'FAILED'].includes(this.state)) {
+      if (!this.isTerminated() && !['DECLINED', 'DONE'].includes(this.state)) {
         this.setState('CLOSED');
       }
     };
@@ -592,7 +649,7 @@ export class PeerManager {
   }
 
   async handleSignal(signal) {
-    if (!this.pc) return;
+    if (!this.pc || this.isTerminated()) return;
 
     try {
       const data = signal.payload?.payload !== undefined ? signal.payload.payload : signal.payload;
@@ -609,6 +666,7 @@ export class PeerManager {
           this.setConnectionPhase(CONNECTION_PHASE.RECOVERING, { reason: 'remote_offer' });
         }
         await this.pc.setRemoteDescription(new RTCSessionDescription(data));
+        if (this.isTerminated() || !this.pc) return;
         while (this.pendingCandidates.length > 0) {
           const cand = this.pendingCandidates.shift();
           try {
@@ -616,12 +674,13 @@ export class PeerManager {
           } catch (err) {
             log.warn('Failed to add buffered ICE candidate', err);
           }
+          if (this.isTerminated() || !this.pc) return;
         }
-        if (this.isClosing) return;
+        if (this.isTerminated() || !this.pc) return;
         const answer = await this.pc.createAnswer();
-        if (this.isClosing) return;
+        if (this.isTerminated() || !this.pc) return;
         await this.pc.setLocalDescription(answer);
-        if (this.isClosing) return;
+        if (this.isTerminated() || !this.pc) return;
         if (this.signalingClient.sendSignal('signal.answer', 'sender', answer) === false && !isRecovering) {
           this.failConnection('Could not send connection answer. Please try again.');
           return;
@@ -635,6 +694,7 @@ export class PeerManager {
           this.setConnectionPhase(CONNECTION_PHASE.RECOVERING, { reason: 'remote_answer' });
         }
         await this.pc.setRemoteDescription(new RTCSessionDescription(data));
+        if (this.isTerminated() || !this.pc) return;
         while (this.pendingCandidates.length > 0) {
           const cand = this.pendingCandidates.shift();
           try {
@@ -642,6 +702,7 @@ export class PeerManager {
           } catch (err) {
             log.warn('Failed to add buffered ICE candidate', err);
           }
+          if (this.isTerminated() || !this.pc) return;
         }
         if (isRecovering) {
           this.scheduleRecovery('answer_applied');
@@ -658,7 +719,7 @@ export class PeerManager {
         }
       }
     } catch (err) {
-      if (this.isClosing) return;
+      if (this.isTerminated()) return;
       log.error('handleSignal failed', err, { signalType: signal.type });
       if (signal.type === 'signal.offer' || signal.type === 'signal.answer') {
         if (this.negotiationTimer) this.failConnection('Connection negotiation failed. Please try again.');
@@ -697,41 +758,12 @@ export class PeerManager {
   close() {
     if (this.isClosing) return;
     this.isClosing = true;
-    this.clearNegotiationTimer();
-    clearTimeout(this.recoveryDeadline);
-    this.recoveryDeadline = null;
-    this.pendingCandidates.length = 0;
-    this.pendingManifest = null;
-    this.clearManifestRetryTimer();
-    this.clearManifestRequestTimer();
-    this.clearRecoveryTimer();
     this.setConnectionPhase(CONNECTION_PHASE.CLOSED);
-    if (typeof window !== 'undefined' && window.__activePeerManagers) {
-      window.__activePeerManagers.delete(this);
-    }
     this.onStateChange = null;
     this.onControlMessage = null;
     this.onChannelsReady = null;
     this.onManifest = null;
-    if (this.controlChannel) {
-      try { this.controlChannel.close(); } catch (err) { log.debug('Failed to close control channel', err); }
-      this.controlChannel = null;
-    }
-    if (this.dataChannel) {
-      try { this.dataChannel.close(); } catch (err) { log.debug('Failed to close data channel', err); }
-      this.dataChannel = null;
-    }
-    if (this.textChannel) {
-      try { this.textChannel.close(); } catch (err) { log.debug('Failed to close text channel', err); }
-      this.textChannel = null;
-    }
-    if (this.pc) {
-      this.pc.onicecandidate = null;
-      this.pc.onconnectionstatechange = null;
-      this.pc.ondatachannel = null;
-      try { this.pc.close(); } catch (err) { log.debug('Failed to close peer connection', err); }
-      this.pc = null;
-    }
+    this.releaseResources();
     this.state = 'CLOSED';
   }
 }

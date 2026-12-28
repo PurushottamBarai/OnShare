@@ -189,19 +189,34 @@ export default function DashboardReceive({ onTextSessionActive }) {
     const client = signalingRef.current;
     signalingRef.current = null;
     clearTimeout(codeTimeoutRef.current);
+    codeTimeoutRef.current = null;
     clearTimeout(releaseTimeoutRef.current);
+    releaseTimeoutRef.current = null;
     if (joinTimeoutRef.current) {
       clearTimeout(joinTimeoutRef.current);
       joinTimeoutRef.current = null;
     }
-    receiverSinkRef.current?.cancel();
+    const sink = receiverSinkRef.current;
     receiverSinkRef.current = null;
+    try {
+      sink?.cancel();
+    } catch {
+      void 0;
+    }
     if (peerManagerRef.current) {
       peerManagerRef.current.onStateChange = null;
-      peerManagerRef.current.close();
+      try {
+        peerManagerRef.current.close();
+      } catch {
+        void 0;
+      }
       peerManagerRef.current = null;
     }
-    client?.close();
+    try {
+      client?.close();
+    } catch {
+      void 0;
+    }
   };
 
   const initReceiverRef = useRef(initReceiver);
