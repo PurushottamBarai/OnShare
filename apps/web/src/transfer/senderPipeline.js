@@ -23,7 +23,9 @@ export function sanitizeFilename(name) {
 }
 
 function deduplicateFilenames(files) {
-  const seen = new Map();
+  const used = new Set();
+  const nextSuffix = new Map();
+  const key = name => name.normalize('NFC').toLowerCase();
   return files.map(file => {
     const clean = sanitizeFilename(file.name);
     const lastDot = clean.lastIndexOf('.');
@@ -31,11 +33,13 @@ function deduplicateFilenames(files) {
     const ext = lastDot > 0 ? clean.slice(lastDot) : '';
 
     let candidate = clean;
-    const count = seen.get(clean) || 0;
-    if (count > 0) {
-      candidate = `${base} (${count})${ext}`;
+    const original = key(clean);
+    let count = nextSuffix.get(original) || 1;
+    while (used.has(key(candidate))) {
+      candidate = `${base} (${count++})${ext}`;
     }
-    seen.set(clean, count + 1);
+    used.add(key(candidate));
+    nextSuffix.set(original, count);
     return {
       file,
       sanitizedName: candidate,

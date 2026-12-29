@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { unzipSync } from 'fflate';
 import { SenderPipeline, wireSize } from '../../apps/web/src/transfer/senderPipeline.js';
 import { decodeFrame, DEFAULT_CHUNK_SIZE } from '../../apps/web/src/transfer/frame.js';
 
@@ -19,6 +20,21 @@ function createLargeFile(size) {
 }
 
 describe('SenderPipeline large-file stress', () => {
+  it('preserves every file when generated, sanitized and case-insensitive ZIP names collide', async () => {
+    const files = ['a.txt', 'a.txt', 'a (1).txt', 'A.TXT', 'a?.txt', 'a*.txt'].map(
+      (name, i) => ({ ...createLargeFile(i + 1), name })
+    );
+    const chunks = [];
+    const dataChannel = { bufferedAmount: 0, send: frame => chunks.push(decodeFrame(frame).payload) };
+    const pipeline = new SenderPipeline({ files, dataChannel });
+    await pipeline.streamMultiFileZip(files);
+    const archive = new Uint8Array(chunks.flatMap(chunk => [...chunk]));
+    expect(archive.length).toBe(wireSize(files));
+    const entries = unzipSync(archive);
+    expect(new Set(Object.keys(entries).map(name => name.toLowerCase())).size).toBe(files.length);
+    expect(Object.values(entries).map(entry => entry.length)).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
   it('waits for a matching completion and accounts for ZIP names and overhead', async () => {
     const files = [createLargeFile(0), createLargeFile(77)];
     const controlChannel = new EventTarget();
