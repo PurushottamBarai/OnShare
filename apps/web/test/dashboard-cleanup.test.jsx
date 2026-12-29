@@ -44,9 +44,14 @@ it('stops an accepted transfer on peer cancellation, releases the slot and ends 
   });
   vi.spyOn(SenderPipeline.prototype, 'start').mockImplementation(() => {});
   const cancel = vi.spyOn(SenderPipeline.prototype, 'cancel');
-  const { container, unmount } = render(<DashboardSend />);
+  const { container, unmount, getByText } = render(<DashboardSend />);
   try {
     fireEvent.change(container.querySelector('input[type="file"]'), { target: { files: [new File(['a'], 'a')] } });
+    expect(connect).not.toHaveBeenCalled();
+    fireEvent.click(getByText('2min'));
+    fireEvent.change(container.querySelector('input[maxlength="6"]'), { target: { value: '123456' } });
+    fireEvent.submit(container.querySelector('form'));
+    expect(connect).toHaveBeenCalledWith({ mode: 'files', validity: 2 });
     const client = connect.mock.instances[0];
     act(() => client.emit('session.receiverMatched', { receiverId: 'receiver' }));
     const pm = init.mock.instances[0];

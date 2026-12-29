@@ -256,7 +256,16 @@ export default function DashboardSend() {
     }
 
     updateSelection(candidateFiles);
-    ensureSession();
+  };
+
+  const changeValidity = minutes => {
+    if (minutes === validity || peerManagersRef.current.size) return;
+    const previous = signalingRef.current;
+    signalingRef.current = null;
+    previous?.endSession();
+    setBroadcastCode(null);
+    setCodeError(null);
+    setValidity(minutes);
   };
 
   const handleFileSelect = (event) => {
@@ -457,7 +466,8 @@ export default function DashboardSend() {
                 {[2, 5, 30].map(m => (
                   <button
                     key={m}
-                    onClick={() => setValidity(m)}
+                    disabled={receivers.some(r => r.status === 'waiting' || r.status === 'sending')}
+                    onClick={() => changeValidity(m)}
                     className={`px-3 py-1.5 ${validity === m ? 'bg-accent-primary text-bg-base' : 'bg-bg-surface text-text-secondary hover:text-text-primary'}`}
                   >
                     {m}min
