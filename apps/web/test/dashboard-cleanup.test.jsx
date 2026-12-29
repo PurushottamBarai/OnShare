@@ -2,11 +2,36 @@ import React from 'react';
 import { it, expect, vi } from 'vitest';
 import { act, fireEvent, render } from '@testing-library/react';
 import DashboardSend from '../src/components/DashboardSend.jsx';
+import DashboardText from '../src/components/DashboardText.jsx';
 import { SignalingClient } from '../src/signaling/SignalingClient.js';
 import { PeerManager } from '../src/webrtc/PeerManager.js';
 import { SenderPipeline } from '../src/transfer/senderPipeline.js';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => key }) }));
+
+it.each(['files', 'text'])('starts a fresh %s session after expiration without a reload', mode => {
+  const connect = vi.spyOn(SignalingClient.prototype, 'connectSender').mockImplementation(function () {
+    this.socket = { readyState: 1, send: vi.fn(), close: vi.fn() };
+  });
+  const { container, unmount } = render(mode === 'files' ? <DashboardSend /> : <DashboardText />);
+  try {
+    if (mode === 'files') {
+      fireEvent.change(container.querySelector('input[type="file"]'), { target: { files: [new File(['a'], 'a')] } });
+    } else {
+      fireEvent.change(container.querySelector('textarea'), { target: { value: 'abc' } });
+    }
+    fireEvent.change(container.querySelector('input[maxlength="6"]'), { target: { value: '123456' } });
+    fireEvent.submit(container.querySelector('form'));
+    const first = connect.mock.instances[0];
+    act(() => first.emit('session.closed', { reason: 'session_expired' }));
+    fireEvent.submit(container.querySelector('form'));
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(connect.mock.instances[1].socket.send).toHaveBeenCalledWith(expect.stringContaining('session.addReceiver'));
+  } finally {
+    unmount();
+    vi.restoreAllMocks();
+  }
+});
 
 it('stops an accepted transfer on peer cancellation, releases the slot and ends a late-created session', () => {
   const connect = vi.spyOn(SignalingClient.prototype, 'connectSender').mockImplementation(() => {});

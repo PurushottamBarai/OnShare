@@ -23,8 +23,6 @@ export default function DashboardSend() {
   const { t } = useTranslation();
   const [files, setFiles] = useState([]);
   const [validity, setValidity] = useState(30);
-  const [, setSessionActive] = useState(false);
-  const [, setSessionId] = useState(null);
   const [codeEntry, setCodeEntry] = useState('');
   const [receivers, setReceivers] = useState([]);
   const [codeError, setCodeError] = useState(null);
@@ -75,9 +73,14 @@ export default function DashboardSend() {
     const client = new SignalingClient();
     signalingRef.current = client;
 
-    client.on('session.created', (payload) => {
-      setSessionId(payload.sessionId);
-      setSessionActive(true);
+    client.onSenderEnd(() => {
+      if (signalingRef.current !== client) return;
+      signalingRef.current = null;
+      client.close();
+      setBroadcastCode(null);
+      peerManagersRef.current.forEach((_, id) => releasePeer(id));
+      setReceivers(prev => prev.filter(r => r.status === 'done'));
+      setCodeError('Session ended. Send again to start a new session.');
     });
 
     client.on('session.broadcastCreated', (payload) => {
@@ -323,7 +326,7 @@ export default function DashboardSend() {
     }
     setCodeError(null);
     ensureSession();
-    signalingRef.current?.addReceiver(codeEntry);
+    if (!signalingRef.current?.addReceiver(codeEntry)) setCodeError('Connection unavailable. Please try again.');
   };
 
   const handleStartBroadcast = () => {
@@ -332,13 +335,14 @@ export default function DashboardSend() {
       return;
     }
     setFileError(null);
+    setCodeError(null);
     ensureSession();
-    signalingRef.current?.createBroadcastCode();
+    if (!signalingRef.current?.createBroadcastCode()) setCodeError('Connection unavailable. Please try again.');
   };
 
   const handleRegenerateBroadcast = () => {
     ensureSession();
-    signalingRef.current?.regenerateBroadcast();
+    if (!signalingRef.current?.regenerateBroadcast()) setCodeError('Connection unavailable. Please try again.');
   };
 
   const totalFileSize = files.reduce((acc, f) => acc + f.size, 0);
@@ -621,10 +625,10 @@ export default function DashboardSend() {
                 </svg>
               </button>
             </div>
-            {codeError && <p className="text-xs text-status-error mt-2">{codeError}</p>}
             {lockoutSeconds > 0 && <LockoutBanner remainingSeconds={lockoutSeconds} message="Too many attempts." />}
           </form>
         )}
+        {codeError && <p role="alert" className="text-xs text-status-error mt-2">{codeError}</p>}
       </div>
     </div>
   );

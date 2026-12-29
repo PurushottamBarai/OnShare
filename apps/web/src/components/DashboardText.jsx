@@ -12,8 +12,6 @@ const DashboardText = forwardRef((props, ref) => {
   const [text, setText] = useState('');
   const [canEdit, setCanEdit] = useState(true);
   const [validity] = useState(60);
-  const [, setSessionActive] = useState(false);
-  const [, setSessionId] = useState(null);
   const [codeEntry, setCodeEntry] = useState('');
   const [, setReceivers] = useState([]);
   const [codeError, setCodeError] = useState(null);
@@ -86,11 +84,6 @@ const DashboardText = forwardRef((props, ref) => {
     const client = new SignalingClient();
     signalingRef.current = client;
 
-    client.on('session.created', (payload) => {
-      setSessionId(payload.sessionId);
-      setSessionActive(true);
-    });
-
     client.on('session.broadcastCreated', (payload) => {
       setBroadcastCode(payload.code);
     });
@@ -102,6 +95,15 @@ const DashboardText = forwardRef((props, ref) => {
       setReceivers(prev => prev.filter(r => r.id !== id));
       if (peerManagersRef.current.size === 0) setTransferStatus({ isActive: false });
     };
+
+    client.onSenderEnd(() => {
+      if (signalingRef.current !== client) return;
+      signalingRef.current = null;
+      client.close();
+      setBroadcastCode(null);
+      peerManagersRef.current.forEach((_, id) => releasePeer(id));
+      setCodeError('Session ended. Send again to start a new session.');
+    });
 
     client.on('session.receiverMatched', (payload) => {
       const { receiverId } = payload;
@@ -170,7 +172,8 @@ const DashboardText = forwardRef((props, ref) => {
     const peerManagers = peerManagersRef.current;
     return () => {
       peerManagers.forEach(pm => pm.close());
-      signalingRef.current?.close();
+      signalingRef.current?.endSession();
+      signalingRef.current = null;
     };
   }, []);
 
@@ -184,7 +187,6 @@ const DashboardText = forwardRef((props, ref) => {
     }
     setText(val);
     if (textSessionRef.current) textSessionRef.current.replaceText(val);
-    if (mode === 'sender') ensureSession();
   };
 
   useEffect(() => {
@@ -231,7 +233,7 @@ const DashboardText = forwardRef((props, ref) => {
     }
     setCodeError(null);
     ensureSession();
-    signalingRef.current?.addReceiver(codeEntry);
+    if (!signalingRef.current?.addReceiver(codeEntry)) setCodeError('Connection unavailable. Please try again.');
   };
 
   const handleStartBroadcast = () => {
@@ -241,12 +243,12 @@ const DashboardText = forwardRef((props, ref) => {
     }
     setCodeError(null);
     ensureSession();
-    signalingRef.current?.createBroadcastCode();
+    if (!signalingRef.current?.createBroadcastCode()) setCodeError('Connection unavailable. Please try again.');
   };
 
   const handleRegenerateBroadcast = () => {
     ensureSession();
-    signalingRef.current?.regenerateBroadcast();
+    if (!signalingRef.current?.regenerateBroadcast()) setCodeError('Connection unavailable. Please try again.');
   };
 
   return (
@@ -452,9 +454,9 @@ const DashboardText = forwardRef((props, ref) => {
                   </svg>
                 </button>
               </div>
-              {codeError && <p className="text-xs text-status-error mt-2">{codeError}</p>}
             </form>
           )}
+          {codeError && <p role="alert" className="text-xs text-status-error mt-2">{codeError}</p>}
         </div>
       )}
     </div>

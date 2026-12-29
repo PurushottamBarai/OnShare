@@ -61,6 +61,16 @@ export class SignalingClient {
     }
   }
 
+  onSenderEnd(handler) {
+    this.on('session.closed', handler);
+    this.on('close', event => {
+      if (!this.senderToken || [1000, 1008].includes(event.code)) handler();
+    });
+    this.on('error', ({ code }) => {
+      if (['RECONNECT_FAILED', 'CONNECTION_ERROR', 'UNAUTHORIZED'].includes(code)) handler();
+    });
+  }
+
   getWorkerIndex() {
     if (typeof window !== 'undefined') {
       return (
@@ -146,7 +156,7 @@ export class SignalingClient {
       if (this.socket !== socket) return;
       this.stopHeartbeat();
       this.emit('close', event);
-      if (!this.isManualClose && this.role === 'sender' && ![1000, 1008].includes(event.code)) {
+      if (!this.isManualClose && this.role === 'sender' && this.senderToken && ![1000, 1008].includes(event.code)) {
         this.scheduleReconnect();
       }
     });
