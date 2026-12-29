@@ -58,9 +58,14 @@ it('stops an accepted transfer on peer cancellation, releases the slot and ends 
     const event = type => ({ data: JSON.stringify({ type, transferId: pm.manifestToSend.transferId }) });
     act(() => pm.controlChannel.onmessage(event('accept')));
     act(() => pm.controlChannel.onmessage(event('cancel')));
+    expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(cancel).toHaveBeenCalled();
     expect(remove).toHaveBeenCalledWith('receiver');
     expect(pm.isClosing).toBe(true);
+    act(() => client.emit('session.receiverMatched', { receiverId: 'another' }));
+    act(() => init.mock.instances[1].failConnection('Negotiation timed out.'));
+    expect(container.querySelector('[role="alert"]').textContent).toContain('Negotiation timed out.');
+    expect(container.textContent).not.toContain('Receiver (ther)0%');
     unmount();
     expect(end).toHaveBeenCalled();
   } finally {

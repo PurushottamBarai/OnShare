@@ -625,7 +625,11 @@ export class PeerManager {
           if (data.transferId && data.transferId !== current) return;
           this.clearManifestRetryTimer();
           this.clearManifestRequestTimer();
-          this.failConnection('Transfer cancelled by peer');
+          if (this.role === 'sender' && data.reason !== 'failed') {
+            this.setState('DECLINED');
+          } else {
+            this.failConnection(data.reason === 'failed' ? 'The receiver could not save the transfer.' : 'Transfer cancelled by peer');
+          }
         }
       } catch (err) {
         log.error('Error parsing control channel message', err);

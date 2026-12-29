@@ -107,12 +107,16 @@ export default function DashboardSend() {
         role: 'sender',
         iceServers: (payload.iceServers && payload.iceServers.length > 0) ? payload.iceServers : client.iceServers,
         signalingClient: client,
-        onStateChange: (state) => {
+        onStateChange: (state, reason) => {
           const offer = offersRef.current.get(receiverId);
           if (['FAILED', 'DECLINED', 'CLOSED'].includes(state)) {
+            if (state !== 'DECLINED') {
+              setCodeError(`Receiver (${receiverId.slice(-4)}): ${reason || 'Connection closed.'} Retry by sending again.`);
+            }
             client.removeReceiver(receiverId);
             releasePeer(receiverId);
             setReceivers(prev => prev.filter(r => r.id !== receiverId || r.status === 'done'));
+            return;
           }
           if (state === 'ACCEPTED') {
             if (offer && offer.manifest === pm.manifestToSend && !senderPipelinesRef.current.has(receiverId)) {
@@ -145,11 +149,7 @@ export default function DashboardSend() {
                   } : item));
                   setTransferStatus({ isActive: false, role: 'sender', progress: 100 });
                 },
-                onError: () => {
-                  pm.setState('FAILED');
-                  setReceivers(curr => curr.map(item => item.id === receiverId ? { ...item, status: 'failed' } : item));
-                  setTransferStatus({ isActive: false, role: 'sender' });
-                },
+                onError: err => pm.setState('FAILED', err?.message || 'Transfer failed.'),
               });
               senderPipelinesRef.current.set(receiverId, pipeline);
               pipeline.start();
@@ -161,8 +161,6 @@ export default function DashboardSend() {
             if (r.status === 'done' && state !== 'DONE') return r;
             if (state === 'WAITING_ACCEPT') return { ...r, status: 'waiting' };
             if (state === 'ACCEPTED') return { ...r, status: 'sending', progress: 0, speedBps: 0, bytesSent: 0, totalSize: offer.manifest.totalSize };
-            if (state === 'DECLINED') return { ...r, status: 'declined' };
-            if (state === 'FAILED' || state === 'CLOSED') return { ...r, status: 'failed' };
             if (state === 'DONE') return { ...r, status: 'done', progress: 100 };
             return r;
           }));
@@ -180,6 +178,9 @@ export default function DashboardSend() {
     });
 
     client.on('peer.left', (payload) => {
+      if (senderPipelinesRef.current.has(payload.peerId) || payload.reason === 'timeout') {
+        setCodeError('Receiver disconnected. Please send again.');
+      }
       releasePeer(payload.peerId);
       setReceivers(prev => prev.filter(r => r.id !== payload.peerId || r.status === 'done'));
     });

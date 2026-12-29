@@ -84,7 +84,7 @@ export class ReceiverSink {
 
   fail(error) {
     if (this.isCancelled || this.isCompleted) return;
-    this.cancel();
+    this.cancel(true, 'failed');
     this.onError?.(error);
   }
 
@@ -252,7 +252,7 @@ export class ReceiverSink {
     }
   }
 
-  cancel(notify = true) {
+  cancel(notify = true, reason = 'cancelled') {
     if (this.isCompleted || this.isCancelled) return;
     if (this.dataChannel) this.dataChannel.onmessage = null;
     this.isCancelled = true;
@@ -267,7 +267,7 @@ export class ReceiverSink {
     this.chunks = [];
     if (notify && this.controlChannel && this.controlChannel.readyState === 'open') {
       try {
-        this.controlChannel.send(JSON.stringify({ type: 'cancel', transferId: this.manifest.transferId }));
+        this.controlChannel.send(JSON.stringify({ type: 'cancel', transferId: this.manifest.transferId, reason }));
       } catch (err) {
         log.warn('Failed to notify sender of cancellation', err);
       }
