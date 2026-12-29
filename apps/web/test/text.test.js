@@ -30,6 +30,35 @@ function createChannelPair(name) {
 }
 
 describe('Live Text Sharing via Yjs (TRD Section 8 & PRD Section 7.5)', () => {
+  it('discards edits that crossed a revoke and syncs the next permitted edit', async () => {
+    const sender = new TextSession({ role: 'sender' });
+    const receiver = new TextSession({ role: 'receiver' });
+    const [out, input] = createChannelPair('text');
+    const [control, remote] = createChannelPair('control');
+    sender.setReceiverCanEdit(true);
+    sender.replaceText('base');
+    sender.addPeer('r', out, control, () => 128);
+    receiver.addPeer('s', input, remote);
+    await vi.waitFor(() => expect(receiver.canEdit).toBe(true));
+    const held = [];
+    const intercept = vi.spyOn(input, 'send').mockImplementation(msg => held.push(msg));
+    receiver.replaceText('base-stale');
+    out.bufferedAmount = 1000000;
+    sender.setReceiverCanEdit(false);
+    sender.setReceiverCanEdit(true);
+    await vi.waitFor(() => expect(receiver.canEdit).toBe(false));
+    intercept.mockRestore();
+    for (const msg of held) sender.handleIncomingBinary('r', msg);
+    expect(sender.getText()).toBe('base');
+    out.bufferedAmount = 0;
+    await vi.waitFor(() => expect(receiver.canEdit).toBe(true));
+    expect(receiver.getText()).toBe('base');
+    receiver.replaceText('base-new');
+    await vi.waitFor(() => expect(sender.getText()).toBe('base-new'));
+    sender.destroy();
+    receiver.destroy();
+  });
+
   it('synchronizes text from sender to receiver in real-time', async () => {
     let receiverText = '';
     const sender = new TextSession({ role: 'sender' });

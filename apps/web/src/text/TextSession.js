@@ -8,6 +8,8 @@ const MSG_SYNC_STEP_1 = 1;
 const MSG_SYNC_STEP_2 = 2;
 const MSG_UPDATE = 3;
 const MSG_FRAGMENT = 4;
+const MSG_RESET = 5;
+const MSG_RESET_ACK = 6;
 const FRAME_BYTES = 16 * 1024;
 const HEADER_BYTES = 10;
 const BUFFER_LIMIT = 256 * 1024;
@@ -18,14 +20,27 @@ export const MAX_TEXT_CHARACTERS = APP_CONFIG.limits.maxTextCharacters;
 export class TextSession {
   constructor({ role, onTextChange, onPermissionChange }) {
     this.role = role;
-    this.ydoc = new Y.Doc();
-    this.ytext = this.ydoc.getText('shared-text');
     this.canEdit = role === 'sender';
     this.receiverCanEdit = false;
     this.onTextChange = onTextChange;
     this.onPermissionChange = onPermissionChange;
 
     this.peers = new Map();
+    this.resetId = 0;
+    this.initDocument();
+
+    if (typeof window !== 'undefined') {
+      window.__activeTextSessions = window.__activeTextSessions || new Set();
+      window.__activeTextSessions.add(this);
+    }
+  }
+
+  initDocument(snapshot) {
+    const doc = new Y.Doc();
+    if (snapshot) Y.applyUpdate(doc, snapshot);
+    this.ydoc?.destroy();
+    this.ydoc = doc;
+    this.ytext = doc.getText('shared-text');
 
     this.ytext.observe(() => {
       if (this.onTextChange) {
@@ -43,10 +58,7 @@ export class TextSession {
       }
     });
 
-    if (typeof window !== 'undefined') {
-      window.__activeTextSessions = window.__activeTextSessions || new Set();
-      window.__activeTextSessions.add(this);
-    }
+    if (snapshot) this.onTextChange?.(this.getText());
   }
 
   getText() {
@@ -102,19 +114,33 @@ export class TextSession {
     const canEdit = Boolean(allowed);
     this.receiverCanEdit = canEdit;
 
-    for (const peer of this.peers.values()) {
-      if (!canEdit) peer.incoming = null;
+    for (const [id, peer] of this.peers) {
+      if (!canEdit) {
+        peer.incoming = null;
+        peer.resetId = (peer.resetId || 0) + 1;
+        peer.awaitingReset = true;
+        this.sendReset(id, peer);
+      }
       if (peer.controlChannel?.readyState === 'open') {
         try {
           peer.controlChannel.send(JSON.stringify({
             type: 'text.canEdit',
             canEdit,
+            resetId: peer.resetId,
           }));
         } catch (err) {
           log.warn('Failed to broadcast text edit permission', err);
         }
       }
     }
+  }
+
+  sendReset(id, peer) {
+    const snapshot = Y.encodeStateAsUpdate(this.ydoc);
+    const bytes = new Uint8Array(snapshot.length + 4);
+    new DataView(bytes.buffer).setUint32(0, peer.resetId);
+    bytes.set(snapshot, 4);
+    this.sendToPeer(id, MSG_RESET, bytes);
   }
 
   addPeer(peerId, textChannel, controlChannel, maxMessageSize = () => FRAME_BYTES) {
@@ -161,6 +187,7 @@ export class TextSession {
             controlChannel.send(JSON.stringify({
               type: 'text.canEdit',
               canEdit: this.receiverCanEdit,
+              resetId: connection.resetId,
             }));
           } catch (err) {
             log.warn('Failed to send initial text permission state', err);
@@ -212,9 +239,10 @@ export class TextSession {
       const size = view.getUint32(2);
       const offset = view.getUint32(6);
       const part = uint8.subarray(HEADER_BYTES);
-      if (![MSG_SYNC_STEP_1, MSG_SYNC_STEP_2, MSG_UPDATE].includes(type) ||
+      if (![MSG_SYNC_STEP_1, MSG_SYNC_STEP_2, MSG_UPDATE, MSG_RESET].includes(type) ||
           size > MAX_SYNC_BYTES || offset + part.length > size) return this.requestSync(peerId);
-      if (this.role === 'sender' && !this.receiverCanEdit && type !== MSG_SYNC_STEP_1) return;
+      if (this.role === 'sender' && type !== MSG_SYNC_STEP_1 &&
+          (type === MSG_RESET || !this.receiverCanEdit || peer.awaitingReset)) return;
       if (!offset) {
         peer.incoming = { type, size, used: 0, bytes: new Uint8Array(size + 1) };
         peer.incoming.bytes[0] = type;
@@ -233,9 +261,32 @@ export class TextSession {
     }
 
     switch (msgType) {
+      // The ordered text channel places the acknowledgement after every stale
+      // edit, even when the control channel has already granted editing again.
+      case MSG_RESET: {
+        if (this.role !== 'receiver' || payload.length < 5) return;
+        const id = new DataView(payload.buffer, payload.byteOffset, 4).getUint32(0);
+        if (id <= this.resetId) return;
+        this.initDocument(payload.subarray(4));
+        this.resetId = id;
+        peer.queue.length = 0;
+        peer.queued = 0;
+        peer.resync = false;
+        peer.incoming = null;
+        this.sendToPeer(peerId, MSG_RESET_ACK, payload.slice(0, 4));
+        this.updatePermission();
+        break;
+      }
+      case MSG_RESET_ACK: {
+        if (this.role === 'sender' && payload.length === 4 &&
+            new DataView(payload.buffer, payload.byteOffset, 4).getUint32(0) === peer.resetId) {
+          peer.awaitingReset = false;
+        }
+        break;
+      }
       case MSG_SYNC_STEP_1: {
-        const diff = Y.encodeStateAsUpdate(this.ydoc, payload);
-        this.sendToPeer(peerId, MSG_SYNC_STEP_2, diff);
+        if (peer.awaitingReset) this.sendReset(peerId, peer);
+        else this.sendToPeer(peerId, MSG_SYNC_STEP_2, Y.encodeStateAsUpdate(this.ydoc, payload));
         
         if (this.role === 'sender') {
           const peer = this.peers.get(peerId);
@@ -244,6 +295,7 @@ export class TextSession {
               peer.controlChannel.send(JSON.stringify({
                 type: 'text.canEdit',
                 canEdit: this.receiverCanEdit,
+                resetId: peer.resetId,
               }));
             } catch (err) {
               log.warn('Failed to send text permission state after sync', err);
@@ -260,7 +312,7 @@ export class TextSession {
           peer.syncTimer = null;
         }
         if (this.role === 'sender') {
-          if (!this.receiverCanEdit) {
+          if (!this.receiverCanEdit || peer.awaitingReset) {
             return;
           }
           Y.applyUpdate(this.ydoc, payload, peerId);
@@ -315,6 +367,7 @@ export class TextSession {
       if (channel.bufferedAmount > BUFFER_LIMIT) return later();
       if (peer.resync) {
         peer.resync = false;
+        if (peer.awaitingReset) return this.sendReset(peerId, peer);
         this.sendToPeer(peerId, MSG_SYNC_STEP_2, Y.encodeStateAsUpdate(this.ydoc));
         return;
       }
@@ -374,11 +427,14 @@ export class TextSession {
 
   handleControlMessage(data) {
     if (this.role === 'receiver' && data.type === 'text.canEdit') {
-      this.canEdit = Boolean(data.canEdit);
-      if (this.onPermissionChange) {
-        this.onPermissionChange(this.canEdit);
-      }
+      this.permission = data;
+      this.updatePermission();
     }
+  }
+
+  updatePermission() {
+    this.canEdit = Boolean(this.permission?.canEdit) && (this.permission.resetId || 0) === this.resetId;
+    this.onPermissionChange?.(this.canEdit);
   }
 
   destroy() {
