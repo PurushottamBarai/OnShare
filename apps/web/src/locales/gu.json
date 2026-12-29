@@ -36,6 +36,12 @@
     "copy": "નકલ કરો"
   },
   "dashboard": {
+    "youCancelled": "તમે ટ્રાન્સફર રદ કર્યું.",
+    "senderCancelled": "મોકલનારે ટ્રાન્સફર રદ કર્યું.",
+    "receiverCancelled": "પ્રાપ્તકર્તાએ ટ્રાન્સફર રદ કર્યું.",
+    "youDeclined": "તમે ટ્રાન્સફર નકાર્યું.",
+    "receiverDeclined": "પ્રાપ્તકર્તાએ ટ્રાન્સફર નકાર્યું.",
+    "retry": "ફરી પ્રયાસ કરો",
     "addFiles": "ફાઇલો ઉમેરો",
     "noFilesAdded": "કોઈ ફાઇલો ઉમેરવામાં આવી નથી.",
     "orDropFilesHere": "અથવા અહીં ફાઇલો મૂકો",

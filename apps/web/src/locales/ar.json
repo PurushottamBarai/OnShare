@@ -36,6 +36,12 @@
     "copy": "[ترجمة المصطلح: Copy]"
   },
   "dashboard": {
+    "youCancelled": "ألغيتَ عملية النقل.",
+    "senderCancelled": "ألغى المُرسِل عملية النقل.",
+    "receiverCancelled": "ألغى المستلم عملية النقل.",
+    "youDeclined": "رفضتَ عملية النقل.",
+    "receiverDeclined": "رفض المستلم عملية النقل.",
+    "retry": "إعادة المحاولة",
     "addFiles": "إضافة ملفات",
     "noFilesAdded": "لم تتم إضافة أي ملفات.",
     "orDropFilesHere": "قم بإسقاط الملفات هنا",

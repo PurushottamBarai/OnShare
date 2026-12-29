@@ -260,6 +260,39 @@ describe('Signaling Service Integration Flows (TRD Section 15)', () => {
     expect(session.pendingSignals.size).toBe(0);
   });
 
+  it('delivers cancellation once if the sender stops before the join socket opens', async () => {
+    const session = new Session({}, env);
+    session.sessionState = 'ACTIVE';
+    session.sessionId = 'session';
+    session.reserveReceiver('early', 'ticket');
+    await session.handleSenderMessage({
+      type: 'session.removeReceiver', payload: { receiverId: 'early', reason: 'cancelled' },
+    });
+    expect(session.receivers.size).toBe(0);
+    const [client, server] = createMockWebSocketPair();
+    const result = waitForMessage(client, 'peer.left');
+    await session.setupReceiverSocket(server, 'session', 'ticket');
+    expect((await result).payload).toEqual({ peerId: 'early', reason: 'cancelled' });
+    expect(session.cancelledJoins.size).toBe(0);
+  });
+
+  it('forwards the leave reason for only the receiver that left', async () => {
+    const session = new Session({}, env);
+    session.sessionState = 'ACTIVE';
+    session.sessionId = 'session';
+    const [sender, senderServer] = createMockWebSocketPair();
+    session.senderSocket = senderServer;
+    session.reserveReceiver('first', 'first-ticket');
+    session.reserveReceiver('second', 'second-ticket');
+    const [client, server] = createMockWebSocketPair();
+    await session.setupReceiverSocket(server, 'session', 'first-ticket');
+    const left = waitForMessage(sender, 'peer.left');
+    client.send(serializeMessage('session.leave', { reason: 'cancelled' }));
+    expect((await left).payload).toEqual({ peerId: 'first', reason: 'cancelled' });
+    expect([...session.receivers.keys()]).toEqual(['second']);
+    session.closeSession();
+  });
+
   // 1. MATCH FLOW (TRD 2.1 & 5.1)
   it('covers MATCH flow: receiver gets code, sender enters code, receiver matches and joins, signals relay', async () => {
     // A. Receiver connects to /ws/receiver

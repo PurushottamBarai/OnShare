@@ -80,6 +80,8 @@ test.describe('Part 3 Handshake: Two-tab Receiver and Sender connection', () => 
       )).toBe(true);
       if (action === 'Cancel') {
         await cancel.click();
+        await expect(receiver.getByText('You cancelled the transfer.')).toBeVisible();
+        await expect(sender.getByText(/The receiver cancelled the transfer/)).toBeVisible();
       } else {
         await receiver.clock.fastForward(31000);
         await expect(receiver.getByText(/negotiation timed out/i)).toBeVisible();

@@ -36,6 +36,12 @@
     "copy": "コピー"
   },
   "dashboard": {
+    "youCancelled": "転送をキャンセルしました。",
+    "senderCancelled": "送信者が転送をキャンセルしました。",
+    "receiverCancelled": "受信者が転送をキャンセルしました。",
+    "youDeclined": "転送を拒否しました。",
+    "receiverDeclined": "受信者が転送を拒否しました。",
+    "retry": "再試行",
     "addFiles": "ファイルを追加",
     "noFilesAdded": "ファイルが追加されていません。",
     "orDropFilesHere": "ここにファイルをドロップ",

@@ -87,6 +87,12 @@
     "faq7A": "Nella scheda Testo live, OnShare offre un blocco note istantaneo basato su CRDT Yjs con sincronizzazione bidirezionale in tempo reale."
   },
   "dashboard": {
+    "youCancelled": "Hai annullato il trasferimento.",
+    "senderCancelled": "Il mittente ha annullato il trasferimento.",
+    "receiverCancelled": "Il destinatario ha annullato il trasferimento.",
+    "youDeclined": "Hai rifiutato il trasferimento.",
+    "receiverDeclined": "Il destinatario ha rifiutato il trasferimento.",
+    "retry": "Riprova",
     "addFiles": "Aggiungi File",
     "noFilesAdded": "Nessun file aggiunto.",
     "orDropFilesHere": "o trascina i file qui",

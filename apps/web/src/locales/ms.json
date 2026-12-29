@@ -87,6 +87,12 @@
     "faq7A": "Di tab Teks Langsung terdapat buku nota yang disegerakkan secara langsung menggunakan Yjs CRDT."
   },
   "dashboard": {
+    "youCancelled": "Anda membatalkan pemindahan.",
+    "senderCancelled": "Pengirim membatalkan pemindahan.",
+    "receiverCancelled": "Penerima membatalkan pemindahan.",
+    "youDeclined": "Anda menolak pemindahan.",
+    "receiverDeclined": "Penerima menolak pemindahan.",
+    "retry": "Cuba lagi",
     "addFiles": "Tambah Fail",
     "noFilesAdded": "Tiada fail ditambah.",
     "orDropFilesHere": "atau lepaskan fail di sini",

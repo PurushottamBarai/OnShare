@@ -87,6 +87,12 @@
     "faq7A": "Onder het tabblad Live Tekst biedt OnShare een realtime kladblok aangedreven door Yjs CRDT's."
   },
   "dashboard": {
+    "youCancelled": "Je hebt de overdracht geannuleerd.",
+    "senderCancelled": "De afzender heeft de overdracht geannuleerd.",
+    "receiverCancelled": "De ontvanger heeft de overdracht geannuleerd.",
+    "youDeclined": "Je hebt de overdracht geweigerd.",
+    "receiverDeclined": "De ontvanger heeft de overdracht geweigerd.",
+    "retry": "Opnieuw proberen",
     "addFiles": "Bestanden Toevoegen",
     "noFilesAdded": "Geen bestanden toegevoegd.",
     "orDropFilesHere": "of sleep bestanden hierheen",

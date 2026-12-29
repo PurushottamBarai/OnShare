@@ -58,6 +58,7 @@ it('stops an accepted transfer on peer cancellation, releases the slot and ends 
     const event = type => ({ data: JSON.stringify({ type, transferId: pm.manifestToSend.transferId }) });
     act(() => pm.controlChannel.onmessage(event('accept')));
     act(() => pm.controlChannel.onmessage(event('cancel')));
+    expect(container.querySelector('[role="status"]').textContent).toContain('dashboard.receiverCancelled');
     expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(cancel).toHaveBeenCalled();
     expect(remove).toHaveBeenCalledWith('receiver');

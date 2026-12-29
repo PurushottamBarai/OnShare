@@ -25,6 +25,7 @@ export class Session {
 
     // Receivers map: receiverId -> { joinToken, socket, state, matchedAt }
     this.receivers = new Map();
+    this.cancelledJoins = new Map();
     this.pendingDirect = 0;
 
     // Session-level failed code attempts: max 5 per minute (TRD section 4.2)
@@ -235,14 +236,22 @@ export class Session {
     entry.timer.unref?.();
   }
 
-  releaseReceiver(receiverId, reason) {
+  releaseReceiver(receiverId, reason, bySender = false) {
     const entry = this.receivers.get(receiverId);
     if (!entry) return;
     this.receivers.delete(receiverId);
     this.pendingSignals.delete(receiverId);
     clearTimeout(entry.timer);
     const payload = { peerId: receiverId, reason };
-    if (reason === 'removed') {
+    if (bySender) {
+      // A sender can cancel between matching and the receiver opening /join.
+      // Release the slot now, but let that join token retrieve the notice once.
+      if (!entry.socket && reason === 'cancelled') {
+        if (this.cancelledJoins.size >= this.maxBroadcastReceivers) {
+          this.cancelledJoins.delete(this.cancelledJoins.keys().next().value);
+        }
+        this.cancelledJoins.set(entry.joinToken, { payload, expiresAt: Date.now() + session.reservationMs });
+      }
       sendWsMessage(entry.socket, 'peer.left', payload);
       entry.socket?.close();
     } else {
@@ -316,7 +325,7 @@ export class Session {
       }
 
       case 'session.removeReceiver': {
-        this.releaseReceiver(msg.payload.receiverId, 'removed');
+        this.releaseReceiver(msg.payload.receiverId, msg.payload.reason || 'removed', true);
         break;
       }
 
@@ -499,6 +508,13 @@ export class Session {
   }
 
   async setupReceiverSocket(serverWs, sessionId, joinToken) {
+    const cancelled = this.cancelledJoins.get(joinToken);
+    if (cancelled && sessionId === this.sessionId && cancelled.expiresAt > Date.now()) {
+      this.cancelledJoins.delete(joinToken);
+      sendWsMessage(serverWs, 'peer.left', cancelled.payload);
+      serverWs.close();
+      return;
+    }
     // Find receiver entry by joinToken
     let matchedReceiverId = null;
     let matchedEntry = null;
@@ -543,6 +559,11 @@ export class Session {
         const msg = parseAndValidateMessage(event.data);
 
         switch (msg.type) {
+          case 'session.leave':
+            this.releaseReceiver(matchedReceiverId, msg.payload.reason);
+            serverWs.close();
+            break;
+
           case 'ping':
             sendWsMessage(serverWs, 'pong', {}, msg.id);
             break;
@@ -700,6 +721,7 @@ export class Session {
       }
     }
     this.receivers.clear();
+    this.cancelledJoins.clear();
     this.pendingSignals.clear();
   }
 }

@@ -140,7 +140,7 @@ export class PeerManager {
     this.onManifest = null;
   }
 
-  releaseResources() {
+  releaseResources(flushNotice = false) {
     this.clearNegotiationTimer();
     clearTimeout(this.recoveryDeadline);
     this.recoveryDeadline = null;
@@ -149,37 +149,30 @@ export class PeerManager {
     this.clearRecoveryTimer();
     this.pendingCandidates.length = 0;
     this.pendingManifest = null;
-    if (this.controlChannel) {
-      this.controlChannel.onopen = null;
-      this.controlChannel.onmessage = null;
-      this.controlChannel.onclose = null;
-      this.controlChannel.onerror = null;
-      try { this.controlChannel.close(); } catch (err) { log.debug('Failed to close control channel', err); }
-      this.controlChannel = null;
+    const control = this.controlChannel;
+    const channels = [control, this.dataChannel, this.textChannel].filter(Boolean);
+    for (const channel of channels) {
+      channel.onopen = channel.onmessage = channel.onclose = channel.onerror = null;
     }
-    if (this.dataChannel) {
-      this.dataChannel.onopen = null;
-      this.dataChannel.onmessage = null;
-      this.dataChannel.onclose = null;
-      this.dataChannel.onerror = null;
-      try { this.dataChannel.close(); } catch (err) { log.debug('Failed to close data channel', err); }
-      this.dataChannel = null;
-    }
-    if (this.textChannel) {
-      this.textChannel.onopen = null;
-      this.textChannel.onmessage = null;
-      this.textChannel.onclose = null;
-      this.textChannel.onerror = null;
-      try { this.textChannel.close(); } catch (err) { log.debug('Failed to close text channel', err); }
-      this.textChannel = null;
-    }
-    if (this.pc) {
-      this.pc.onicecandidate = null;
-      this.pc.onconnectionstatechange = null;
-      this.pc.ondatachannel = null;
-      try { this.pc.close(); } catch (err) { log.debug('Failed to close peer connection', err); }
-      this.pc = null;
-    }
+    this.controlChannel = this.dataChannel = this.textChannel = null;
+    const pc = this.pc;
+    this.pc = null;
+    if (pc) pc.onicecandidate = pc.onconnectionstatechange = pc.ondatachannel = null;
+    let timer;
+    const finish = () => {
+      clearTimeout(timer);
+      if (control) control.onclose = null;
+      for (const channel of channels) {
+        try { channel.close(); } catch (err) { log.debug('Failed to close channel', err); }
+      }
+      try { pc?.close(); } catch (err) { log.debug('Failed to close peer connection', err); }
+    };
+    // Closing the entire connection immediately can discard the final ordered
+    // message. Detach callbacks now and allow the other end to close first.
+    if (flushNotice && control && ['connecting', 'open'].includes(control.readyState)) {
+      control.onclose = finish;
+      timer = setTimeout(finish, 1500);
+    } else finish();
     if (typeof window !== 'undefined' && window.__activePeerManagers) {
       window.__activePeerManagers.delete(this);
     }
@@ -623,6 +616,7 @@ export class PeerManager {
           this.manifestRetryAttempts = 0;
           this.setState('ACCEPTED');
         } else if (data.type === 'decline') {
+          if (this.role !== 'sender' || (data.transferId && data.transferId !== this.manifestToSend?.transferId)) return;
           this.clearManifestRetryTimer();
           this.clearManifestRequestTimer();
           this.setState('DECLINED');
@@ -631,10 +625,10 @@ export class PeerManager {
           if (data.transferId && data.transferId !== current) return;
           this.clearManifestRetryTimer();
           this.clearManifestRequestTimer();
-          if (this.role === 'sender' && data.reason !== 'failed') {
-            this.setState('DECLINED');
+          if (data.reason === 'failed') {
+            this.failConnection(this.role === 'sender' ? 'The receiver could not save the transfer.' : 'The sender could not send the files.');
           } else {
-            this.failConnection(data.reason === 'failed' ? 'The receiver could not save the transfer.' : 'Transfer cancelled by peer');
+            this.setState('CANCELLED');
           }
         }
       } catch (err) {
@@ -753,19 +747,24 @@ export class PeerManager {
     return false;
   }
 
-  declineTransfer() {
+  notifyTransferEnd(type) {
+    const transferId = this.role === 'sender' ? this.manifestToSend?.transferId : this.receivedTransferId;
     try {
       if (this.controlChannel?.readyState === 'open') {
-        this.controlChannel.send(JSON.stringify({ type: 'decline' }));
+        this.controlChannel.send(JSON.stringify({ type, transferId }));
       }
     } catch (err) {
-      log.warn('Failed to notify sender of decline', err);
+      log.warn('Failed to notify peer of transfer end', err);
     }
-    this.setState('DECLINED');
-    this.close();
   }
 
-  close() {
+  declineTransfer() {
+    this.notifyTransferEnd('decline');
+    this.setState('DECLINED');
+    this.close(true);
+  }
+
+  close(flushNotice = false) {
     if (this.isClosing) return;
     this.isClosing = true;
     this.setConnectionPhase(CONNECTION_PHASE.CLOSED);
@@ -773,7 +772,7 @@ export class PeerManager {
     this.onControlMessage = null;
     this.onChannelsReady = null;
     this.onManifest = null;
-    this.releaseResources();
+    this.releaseResources(flushNotice);
     this.state = 'CLOSED';
   }
 }

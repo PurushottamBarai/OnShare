@@ -87,6 +87,12 @@
     "faq7A": "Sa Live Text tab, mayroong shared notepad na agad na nag-sync ng mga titik sa real-time gamit ang Yjs CRDT."
   },
   "dashboard": {
+    "youCancelled": "Kinansela mo ang paglilipat.",
+    "senderCancelled": "Kinansela ng nagpadala ang paglilipat.",
+    "receiverCancelled": "Kinansela ng tatanggap ang paglilipat.",
+    "youDeclined": "Tinanggihan mo ang paglilipat.",
+    "receiverDeclined": "Tinanggihan ng tatanggap ang paglilipat.",
+    "retry": "Subukang muli",
     "addFiles": "Magdagdag ng mga File",
     "noFilesAdded": "Walang naidagdag na file.",
     "orDropFilesHere": "o i-drop ang mga file dito",

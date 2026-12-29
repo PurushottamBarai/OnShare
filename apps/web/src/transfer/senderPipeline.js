@@ -119,7 +119,7 @@ export class SenderPipeline {
     }
   }
 
-  cancel(notify = true) {
+  cancel(notify = true, reason = 'cancelled') {
     if (this.isCancelled || this.confirmed) return;
     this.isCancelled = true;
     if (this.notifyAckReceived) {
@@ -132,7 +132,7 @@ export class SenderPipeline {
       }
       if (notify && this.controlChannel.readyState === 'open') {
         try {
-          this.controlChannel.send(JSON.stringify({ type: 'cancel', transferId: this.transferId }));
+          this.controlChannel.send(JSON.stringify({ type: 'cancel', transferId: this.transferId, reason }));
         } catch (err) {
           log.warn('Failed to notify receiver of cancellation', err);
         }
@@ -244,7 +244,7 @@ export class SenderPipeline {
         log.error('File transfer pipeline failed', err);
       }
       if (!this.isCancelled) {
-        this.cancel();
+        this.cancel(true, 'failed');
         this.onError?.(err);
       }
     } finally {

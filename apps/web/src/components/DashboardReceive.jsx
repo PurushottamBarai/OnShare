@@ -19,6 +19,7 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
   const [code, setCode] = useState(null);
   const [receiverState, setReceiverState] = useState('CONNECTING');
   const [errorMessage, setErrorMessage] = useState(null);
+  const [cancelNotice, setCancelNotice] = useState(false);
   const [copied, setCopied] = useState(false);
   const [manifest, setManifest] = useState(null);
 
@@ -48,6 +49,7 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
   const initReceiver = (forceNew = false) => {
     cleanup();
     setCode(null);
+    setCancelNotice(false);
     setCopied(false);
     setJoinError(null);
     if (forceNew) {
@@ -82,6 +84,13 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
     const listen = (event, handler) => client.on(event, payload => {
       if (signalingRef.current === client) handler(payload);
     });
+    const senderCancelled = () => {
+      if (signalingRef.current !== client || ['DONE', 'DECLINED'].includes(receiverStateRef.current)) return;
+      if (receiverStateRef.current === 'TEXT_ACTIVE') onTextSessionEnd?.(true);
+      if (receiverStateRef.current === 'TRANSFERRING') setTransferStatus({ isActive: false, role: 'receiver' });
+      cleanup();
+      updateReceiverState('CANCELLED');
+    };
     const fail = message => {
       if (signalingRef.current !== client) return;
       if (['DONE', 'DECLINED'].includes(receiverStateRef.current)) return;
@@ -117,6 +126,7 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
     });
 
     listen('receiver.matched', (payload) => {
+      setCancelNotice(false);
       clearTimeout(codeTimeoutRef.current);
       // Once matched, the code is consumed and cannot be resumed.
       try { sessionStorage.removeItem('onshare_receiver_code'); } catch { /* Storage unavailable */ }
@@ -141,6 +151,7 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
           updateReceiverState('AWAITING_ACCEPT');
         },
         onStateChange: (state, reason) => {
+          if (state === 'CANCELLED') senderCancelled();
           if (state === 'DECLINED') updateReceiverState('DECLINED');
           if (state === 'FAILED' || state === 'CLOSED') {
             fail(reason || 'Connection was interrupted or closed by the sender. Please try again.');
@@ -154,7 +165,10 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
       peerManagerRef.current?.handleSignal(msg);
     });
 
-    listen('peer.left', () => fail('Sender disconnected.'));
+    listen('peer.left', ({ reason }) => {
+      if (reason === 'cancelled') senderCancelled();
+      else fail(reason === 'failed' ? 'The sender could not complete the transfer.' : 'Sender disconnected.');
+    });
     listen('session.closed', payload => {
       fail(payload.reason === 'sender_ended' ? 'Sender ended the session.' : 'Sender disconnected.');
     });
@@ -200,7 +214,7 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
     const sink = receiverSinkRef.current;
     receiverSinkRef.current = null;
     try {
-      sink?.cancel();
+      sink?.cancel(false);
     } catch {
       void 0;
     }
@@ -325,6 +339,7 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
         releaseTimeoutRef.current = setTimeout(release, 5000);
       },
       onError: (err) => {
+        signalingRef.current?.leaveSession('failed');
         cleanup();
         updateReceiverState('FAILED');
         setTransferStatus({ isActive: false, role: 'receiver' });
@@ -339,16 +354,27 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
     }).catch(err => {
       if (receiverSinkRef.current !== sink) return;
       if (err.name === 'AbortError') {
-        cleanup();
-        updateReceiverState('DECLINED');
+        handleCancel();
       } else sink.fail(err);
     });
   };
 
   const handleDecline = () => {
+    signalingRef.current?.leaveSession('declined');
     peerManagerRef.current?.declineTransfer();
     cleanup();
     updateReceiverState('DECLINED');
+  };
+
+  const handleCancel = () => {
+    signalingRef.current?.leaveSession('cancelled');
+    const pm = peerManagerRef.current;
+    if (receiverSinkRef.current) receiverSinkRef.current.cancel();
+    else pm?.notifyTransferEnd('cancel');
+    pm?.close(true);
+    if (receiverStateRef.current === 'TRANSFERRING') setTransferStatus({ isActive: false, role: 'receiver' });
+    initReceiver(true);
+    setCancelNotice(true);
   };
 
   return (
@@ -365,6 +391,9 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
 
       {(receiverState === 'WAITING' || receiverState === 'CONNECTING') && (
         <div className="space-y-3">
+          {cancelNotice && (
+            <p role="status" className="text-sm text-text-secondary">{t('dashboard.youCancelled', 'You cancelled the transfer.')}</p>
+          )}
           <div className="w-full py-4 px-4 rounded-xl border border-border-subtle bg-bg-surface flex flex-col items-center justify-center shadow-sm">
             <span className="text-[11px] font-semibold text-text-secondary uppercase tracking-wider mb-2.5">
               {t('dashboard.enterSenderCode', 'Enter code from sender')}
@@ -487,10 +516,10 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
             </div>
             <button
               type="button"
-              onClick={() => initReceiver(true)}
+              onClick={handleCancel}
               className="text-xs px-3 py-1.5 rounded bg-bg-elevated hover:bg-bg-elevated/80 border border-border-subtle text-text-secondary hover:text-status-error transition-colors cursor-pointer"
             >
-              Cancel
+              {t('common.cancel', 'Cancel')}
             </button>
           </div>
         )}
@@ -566,6 +595,9 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
               <span>{formatBytes(transferProgress.speedBps)}/s</span>
               <span>{formatBytes(transferProgress.bytesReceived)} / {formatBytes(transferProgress.totalSize)}</span>
             </div>
+            <button type="button" onClick={handleCancel} className="self-end px-3 py-1.5 rounded border border-border-subtle text-sm hover:text-status-error cursor-pointer">
+              {t('common.cancel', 'Cancel')}
+            </button>
           </div>
         )}
 
@@ -581,12 +613,23 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
           </div>
         )}
 
-        {(receiverState === 'FAILED' || receiverState === 'EXPIRED' || receiverState === 'DECLINED') && (
+        {(receiverState === 'CANCELLED' || receiverState === 'DECLINED') && (
+          <div role="status" className="flex items-center justify-between gap-3 p-4 rounded-xl border border-border-subtle bg-bg-surface text-sm text-text-primary">
+            <p className="font-medium">
+              {receiverState === 'DECLINED' ? t('dashboard.youDeclined', 'You declined the transfer.') : t('dashboard.senderCancelled', 'The sender cancelled the transfer.')}
+            </p>
+            <button type="button" onClick={() => initReceiver(true)} className="text-xs px-3 py-1.5 rounded border border-border-subtle cursor-pointer">
+              {t('dashboard.retry', 'Retry')}
+            </button>
+          </div>
+        )}
+
+        {(receiverState === 'FAILED' || receiverState === 'EXPIRED') && (
           <div className="w-full p-4 rounded-lg bg-status-error/10 border border-status-error shadow-sm flex items-start justify-between gap-3">
              <div className="flex items-start gap-2.5 text-status-error flex-1 min-w-0">
                 <svg className="w-5 h-5 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
                 <div className="flex flex-col">
-                  <span className="text-sm font-semibold">{receiverState === 'DECLINED' ? 'Declined' : 'Connection Notice'}</span>
+                  <span className="text-sm font-semibold">Connection Notice</span>
                   {errorMessage && receiverState === 'FAILED' && (
                     <span className="text-xs opacity-90 mt-1 leading-relaxed text-text-primary/90">{errorMessage}</span>
                   )}
@@ -598,7 +641,7 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
           </div>
         )}
 
-        {!['MATCHED', 'AWAITING_ACCEPT', 'TEXT_ACTIVE', 'TRANSFERRING', 'DONE', 'FAILED', 'EXPIRED', 'DECLINED'].includes(receiverState) && (
+        {!['MATCHED', 'AWAITING_ACCEPT', 'TEXT_ACTIVE', 'TRANSFERRING', 'DONE', 'FAILED', 'EXPIRED', 'DECLINED', 'CANCELLED'].includes(receiverState) && (
           <div className="w-full p-6 rounded-xl bg-bg-surface border border-border-subtle shadow-sm flex flex-col items-center justify-center space-y-3 text-center">
             <p className="text-sm font-medium text-text-primary">Session in progress</p>
             <button

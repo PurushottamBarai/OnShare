@@ -40,6 +40,12 @@
     "decline": "Decline"
   },
   "dashboard": {
+    "youCancelled": "You cancelled the transfer.",
+    "senderCancelled": "The sender cancelled the transfer.",
+    "receiverCancelled": "The receiver cancelled the transfer.",
+    "youDeclined": "You declined the transfer.",
+    "receiverDeclined": "The receiver declined the transfer.",
+    "retry": "Retry",
     "addFiles": "Add Files",
     "noFilesAdded": "No files added.",
     "orDropFilesHere": "or Drop Files Here",

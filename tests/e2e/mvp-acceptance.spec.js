@@ -183,14 +183,9 @@ test.describe('PRD Section 12: MVP Acceptance Criteria', () => {
     await declineBtn.click({ force: true });
 
     // Receiver sees Transfer Declined screen
-    await expect(receiverPage.locator('text=Declined')).toBeVisible({ timeout: 5000 });
-
-    // Sender's status updates to DECLINED
-    // In our new UI, when declined, the progress area shows the 'x' or removes it?
-    // Wait, the status is just visible as an 'x' icon maybe or text.
-    // DashboardSend renders: `if (state === 'DECLINED') return { ...r, status: 'declined' }`
-    // but the UI doesn't explicitly print "Declined", it just stops sending. 
-    // Wait, we don't have to test sender explicitly if UI changed. We can just test receiver.
+    await expect(receiverPage.getByText('You declined the transfer.')).toBeVisible();
+    await expect(senderPage.getByText(/The receiver declined the transfer/)).toBeVisible();
+    await expect(senderPage.getByRole('alert')).toHaveCount(0);
 
     await receiverContext.close();
     await senderContext.close();
