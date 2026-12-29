@@ -87,6 +87,12 @@
     "faq7A": "Na aba Texto ao vivo você digita em um bloco de notas sincronizado em tempo real via CRDTs Yjs."
   },
   "dashboard": {
+    "youCancelled": "Você cancelou a transferência.",
+    "senderCancelled": "O remetente cancelou a transferência.",
+    "receiverCancelled": "O destinatário cancelou a transferência.",
+    "youDeclined": "Você recusou a transferência.",
+    "receiverDeclined": "O destinatário recusou a transferência.",
+    "retry": "Tentar novamente",
     "addFiles": "Adicionar Arquivos",
     "noFilesAdded": "Nenhum arquivo adicionado.",
     "orDropFilesHere": "ou arraste arquivos aqui",

@@ -15,6 +15,7 @@ const DashboardText = forwardRef((props, ref) => {
   const [codeEntry, setCodeEntry] = useState('');
   const [receivers, setReceivers] = useState([]);
   const [codeError, setCodeError] = useState(null);
+  const [peerNotice, setPeerNotice] = useState(null);
   const [textLimitWarning, setTextLimitWarning] = useState(false);
   const [lockoutSeconds, setLockoutSeconds] = useState(0);
   const [deviceLabel] = useState(() => generateDeviceLabel().fullLabel);
@@ -134,6 +135,7 @@ const DashboardText = forwardRef((props, ref) => {
 
     client.on('session.receiverMatched', (payload) => {
       const { receiverId } = payload;
+      setPeerNotice(null);
       setCodeEntry('');
       setCodeError(null);
       setReceivers(prev => [...prev.filter(r => r.id !== receiverId), { id: receiverId }]);
@@ -144,7 +146,8 @@ const DashboardText = forwardRef((props, ref) => {
         iceServers: (payload.iceServers && payload.iceServers.length > 0) ? payload.iceServers : client.iceServers,
         signalingClient: client,
         onStateChange: (state, reason) => {
-          if (!['FAILED', 'DECLINED', 'CLOSED'].includes(state)) return;
+          if (!['FAILED', 'DECLINED', 'CANCELLED', 'CLOSED'].includes(state)) return;
+          if (state === 'DECLINED' || state === 'CANCELLED') setPeerNotice(state.toLowerCase());
           if (state === 'FAILED') setCodeError(reason || 'Connection failed. Please try again.');
           client.removeReceiver(receiverId);
           releasePeer(receiverId);
@@ -166,7 +169,10 @@ const DashboardText = forwardRef((props, ref) => {
       pm?.handleSignal(msg);
     });
 
-    client.on('peer.left', payload => releasePeer(payload.peerId));
+    client.on('peer.left', payload => {
+      if (['cancelled', 'declined'].includes(payload.reason)) setPeerNotice(payload.reason);
+      releasePeer(payload.peerId);
+    });
 
     client.on('error', (payload) => {
       if (payload.code === 'RATE_LIMITED') {
@@ -493,6 +499,11 @@ const DashboardText = forwardRef((props, ref) => {
             </form>
           )}
           {codeError && <p role="alert" className="text-xs text-status-error mt-2">{codeError}</p>}
+          {peerNotice && (
+            <p role="status" className="text-sm text-text-secondary mt-2">
+              {peerNotice === 'declined' ? t('dashboard.receiverDeclined') : t('dashboard.receiverCancelled')}
+            </p>
+          )}
         </div>
       )}
     </div>

@@ -26,6 +26,7 @@ export default function DashboardSend() {
   const [codeEntry, setCodeEntry] = useState('');
   const [receivers, setReceivers] = useState([]);
   const [codeError, setCodeError] = useState(null);
+  const [notices, setNotices] = useState([]);
   const [fileError, setFileError] = useState(null);
   const [lockoutSeconds, setLockoutSeconds] = useState(0);
   const [deviceLabel] = useState(() => generateDeviceLabel().fullLabel);
@@ -59,11 +60,15 @@ export default function DashboardSend() {
     return manifest;
   };
 
-  const releasePeer = (id) => {
+  const showTransferNotice = (id, reason) => {
+    setNotices(prev => [...prev.filter(item => item.id !== id), { id, reason }].slice(-10));
+  };
+
+  const releasePeer = (id, flushNotice = false) => {
     offersRef.current.delete(id);
-    senderPipelinesRef.current.get(id)?.cancel();
+    senderPipelinesRef.current.get(id)?.cancel(false);
     senderPipelinesRef.current.delete(id);
-    peerManagersRef.current.get(id)?.close();
+    peerManagersRef.current.get(id)?.close(flushNotice);
     peerManagersRef.current.delete(id);
     if (!senderPipelinesRef.current.size) setTransferStatus({ isActive: false, role: 'sender' });
   };
@@ -92,7 +97,7 @@ export default function DashboardSend() {
       setCodeEntry('');
       setCodeError(null);
       if (!filesRef.current.length) {
-        client.removeReceiver(receiverId);
+        client.removeReceiver(receiverId, 'cancelled');
         return;
       }
       const manifest = prepareOffer(receiverId, filesRef.current);
@@ -109,11 +114,14 @@ export default function DashboardSend() {
         signalingClient: client,
         onStateChange: (state, reason) => {
           const offer = offersRef.current.get(receiverId);
-          if (['FAILED', 'DECLINED', 'CLOSED'].includes(state)) {
-            if (state !== 'DECLINED') {
+          if (['FAILED', 'DECLINED', 'CANCELLED', 'CLOSED'].includes(state)) {
+            if (state === 'CANCELLED' || state === 'DECLINED') {
+              showTransferNotice(receiverId, state.toLowerCase());
+              client.removeReceiver(receiverId);
+            } else {
               setCodeError(`Receiver (${receiverId.slice(-4)}): ${reason || 'Connection closed.'} Retry by sending again.`);
+              client.removeReceiver(receiverId, 'failed');
             }
-            client.removeReceiver(receiverId);
             releasePeer(receiverId);
             setReceivers(prev => prev.filter(r => r.id !== receiverId || r.status === 'done'));
             return;
@@ -178,7 +186,12 @@ export default function DashboardSend() {
     });
 
     client.on('peer.left', (payload) => {
-      if (senderPipelinesRef.current.has(payload.peerId) || payload.reason === 'timeout') {
+      if (!peerManagersRef.current.has(payload.peerId)) return;
+      if (['declined', 'cancelled'].includes(payload.reason)) {
+        showTransferNotice(payload.peerId, payload.reason);
+      } else if (payload.reason === 'failed') {
+        setCodeError('The receiver could not save the transfer. Please send again.');
+      } else if (senderPipelinesRef.current.has(payload.peerId) || payload.reason === 'timeout') {
         setCodeError('Receiver disconnected. Please send again.');
       }
       releasePeer(payload.peerId);
@@ -322,8 +335,13 @@ export default function DashboardSend() {
   };
 
   const removeReceiver = (receiverId) => {
-    signalingRef.current?.removeReceiver(receiverId);
-    releasePeer(receiverId);
+    const pending = offersRef.current.has(receiverId);
+    if (pending) {
+      showTransferNotice(receiverId, 'local');
+      signalingRef.current?.removeReceiver(receiverId, 'cancelled');
+      peerManagersRef.current.get(receiverId)?.notifyTransferEnd('cancel');
+    }
+    releasePeer(receiverId, pending);
     setReceivers(prev => prev.filter(r => r.id !== receiverId));
   };
 
@@ -335,6 +353,7 @@ export default function DashboardSend() {
       return;
     }
     setCodeError(null);
+    setNotices([]);
     ensureSession();
     if (!signalingRef.current?.addReceiver(codeEntry)) setCodeError('Connection unavailable. Please try again.');
   };
@@ -346,6 +365,7 @@ export default function DashboardSend() {
     }
     setFileError(null);
     setCodeError(null);
+    setNotices([]);
     ensureSession();
     if (!signalingRef.current?.createBroadcastCode()) setCodeError('Connection unavailable. Please try again.');
   };
@@ -405,6 +425,17 @@ export default function DashboardSend() {
 
         <span className="text-xs text-text-secondary font-medium">Max 40GB</span>
       </div>
+
+      {notices.map(({ id, reason }) => (
+        <div key={id} role="status" className="flex items-center justify-between gap-3 p-3 rounded-xl border border-border-subtle bg-bg-surface text-sm text-text-primary">
+          <span>
+            {reason === 'local' ? t('dashboard.youCancelled') :
+              reason === 'declined' ? t('dashboard.receiverDeclined') : t('dashboard.receiverCancelled')}
+            <span className="ml-2 text-xs text-text-secondary font-mono">({id.slice(-4)})</span>
+          </span>
+          <button type="button" aria-label="Dismiss notice" onClick={() => setNotices(prev => prev.filter(item => item.id !== id))} className="px-2 cursor-pointer">×</button>
+        </div>
+      ))}
 
       {fileError && (
         <div className="flex items-center justify-between p-3 bg-status-error/10 border border-status-error/30 rounded-xl text-status-error text-xs relative z-20">
@@ -515,8 +546,8 @@ export default function DashboardSend() {
                         type="button"
                         onClick={() => removeReceiver(r.id)}
                         className="p-1 -mr-1 rounded hover:bg-bg-elevated text-status-error/80 hover:text-status-error transition-colors cursor-pointer"
-                        title="Remove receiver"
-                        aria-label="Remove receiver"
+                        title={r.status === 'done' ? 'Remove receiver' : 'Cancel transfer'}
+                        aria-label={r.status === 'done' ? 'Remove receiver' : 'Cancel transfer'}
                       >
                         <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12" />

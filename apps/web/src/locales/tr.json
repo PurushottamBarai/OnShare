@@ -87,6 +87,12 @@
     "faq7A": "Canlı Metin sekmesinde Yjs CRDT tabanlı anlık senkronize bir not defteri bulunur."
   },
   "dashboard": {
+    "youCancelled": "Aktarımı iptal ettiniz.",
+    "senderCancelled": "Gönderen aktarımı iptal etti.",
+    "receiverCancelled": "Alıcı aktarımı iptal etti.",
+    "youDeclined": "Aktarımı reddettiniz.",
+    "receiverDeclined": "Alıcı aktarımı reddetti.",
+    "retry": "Tekrar dene",
     "addFiles": "Dosya Ekle",
     "noFilesAdded": "Dosya eklenmedi.",
     "orDropFilesHere": "veya dosyaları buraya sürükleyin",

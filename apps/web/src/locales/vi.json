@@ -87,6 +87,12 @@
     "faq7A": "Trong tab Văn bản trực tiếp có một sổ ghi chép đồng bộ hai chiều tức thì bằng Yjs CRDT."
   },
   "dashboard": {
+    "youCancelled": "Bạn đã hủy quá trình truyền.",
+    "senderCancelled": "Người gửi đã hủy quá trình truyền.",
+    "receiverCancelled": "Người nhận đã hủy quá trình truyền.",
+    "youDeclined": "Bạn đã từ chối nhận dữ liệu.",
+    "receiverDeclined": "Người nhận đã từ chối nhận dữ liệu.",
+    "retry": "Thử lại",
     "addFiles": "Thêm Tệp",
     "noFilesAdded": "Chưa thêm tệp nào.",
     "orDropFilesHere": "hoặc kéo thả tệp vào đây",

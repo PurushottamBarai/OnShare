@@ -36,6 +36,12 @@
     "copy": "复制"
   },
   "dashboard": {
+    "youCancelled": "你已取消传输。",
+    "senderCancelled": "发送方已取消传输。",
+    "receiverCancelled": "接收方已取消传输。",
+    "youDeclined": "你已拒绝传输。",
+    "receiverDeclined": "接收方已拒绝传输。",
+    "retry": "重试",
     "addFiles": "添加文件",
     "noFilesAdded": "No <acronym title=\"Cascading Style Sheet\">CSS</acronym> 添加的文件",
     "orDropFilesHere": "将文件拖拽到这里",

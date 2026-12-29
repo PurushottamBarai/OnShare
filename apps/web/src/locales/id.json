@@ -87,6 +87,12 @@
     "faq7A": "Pada tab Teks Langsung tersedia catatan bersama yang tersinkronisasi secara real-time via Yjs CRDT."
   },
   "dashboard": {
+    "youCancelled": "Anda membatalkan transfer.",
+    "senderCancelled": "Pengirim membatalkan transfer.",
+    "receiverCancelled": "Penerima membatalkan transfer.",
+    "youDeclined": "Anda menolak transfer.",
+    "receiverDeclined": "Penerima menolak transfer.",
+    "retry": "Coba lagi",
     "addFiles": "Tambah File",
     "noFilesAdded": "Belum ada file.",
     "orDropFilesHere": "atau seret file ke sini",

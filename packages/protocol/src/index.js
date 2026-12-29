@@ -104,6 +104,11 @@ export const SignalPayloadSchema = z.object({
 
 export const SessionRemoveReceiverPayloadSchema = z.object({
   receiverId: z.string().min(1),
+  reason: z.enum(['cancelled', 'failed']).optional(),
+});
+
+export const SessionLeavePayloadSchema = z.object({
+  reason: z.enum(['cancelled', 'declined', 'failed']),
 });
 
 export const SessionEndPayloadSchema = z.object({});
@@ -159,6 +164,7 @@ export const PAYLOAD_SCHEMAS = {
   'signal.answer': SignalPayloadSchema,
   'signal.ice': SignalPayloadSchema,
   'session.removeReceiver': SessionRemoveReceiverPayloadSchema,
+  'session.leave': SessionLeavePayloadSchema,
   'session.end': SessionEndPayloadSchema,
   'peer.left': PeerLeftPayloadSchema,
   'session.closed': SessionClosedPayloadSchema,

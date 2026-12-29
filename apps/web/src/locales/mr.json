@@ -36,6 +36,12 @@
     "copy": "प्रतिकृत करा@ action: inmenu"
   },
   "dashboard": {
+    "youCancelled": "तुम्ही ट्रान्सफर रद्द केले.",
+    "senderCancelled": "पाठवणाऱ्याने ट्रान्सफर रद्द केले.",
+    "receiverCancelled": "प्राप्तकर्त्याने ट्रान्सफर रद्द केले.",
+    "youDeclined": "तुम्ही ट्रान्सफर नाकारले.",
+    "receiverDeclined": "प्राप्तकर्त्याने ट्रान्सफर नाकारले.",
+    "retry": "पुन्हा प्रयत्न करा",
     "addFiles": "फाइल जोडा",
     "noFilesAdded": "कोणतीही फाइल्स जोडली नाहीत.",
     "orDropFilesHere": "किंवा येथे फाइल्स ड्रॉप करा",

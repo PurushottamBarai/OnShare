@@ -87,6 +87,12 @@
     "faq7A": "Záložka Živý text nabízí sdílený poznámkový blok synchronizovaný v reálném čase."
   },
   "dashboard": {
+    "youCancelled": "Přenos jste zrušili.",
+    "senderCancelled": "Odesílatel přenos zrušil.",
+    "receiverCancelled": "Příjemce přenos zrušil.",
+    "youDeclined": "Přenos jste odmítli.",
+    "receiverDeclined": "Příjemce přenos odmítl.",
+    "retry": "Zkusit znovu",
     "addFiles": "Přidat Soubory",
     "noFilesAdded": "Žádné soubory.",
     "orDropFilesHere": "nebo přetáhněte soubory sem",

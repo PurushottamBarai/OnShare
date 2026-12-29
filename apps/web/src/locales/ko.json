@@ -87,6 +87,12 @@
     "faq7A": "실시간 텍스트 탭에서는 Yjs CRDT 기반으로 글자가 즉시 동기화되는 공유 메모장을 제공합니다."
   },
   "dashboard": {
+    "youCancelled": "전송을 취소했습니다.",
+    "senderCancelled": "보낸 사람이 전송을 취소했습니다.",
+    "receiverCancelled": "받는 사람이 전송을 취소했습니다.",
+    "youDeclined": "전송을 거절했습니다.",
+    "receiverDeclined": "받는 사람이 전송을 거절했습니다.",
+    "retry": "다시 시도",
     "addFiles": "파일 추가",
     "noFilesAdded": "추가된 파일이 없습니다.",
     "orDropFilesHere": "또는 여기에 파일 끌어다 놓기",

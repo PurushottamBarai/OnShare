@@ -36,6 +36,12 @@
     "copy": "Copier"
   },
   "dashboard": {
+    "youCancelled": "Vous avez annulé le transfert.",
+    "senderCancelled": "L’expéditeur a annulé le transfert.",
+    "receiverCancelled": "Le destinataire a annulé le transfert.",
+    "youDeclined": "Vous avez refusé le transfert.",
+    "receiverDeclined": "Le destinataire a refusé le transfert.",
+    "retry": "Réessayer",
     "addFiles": "Fichiers",
     "noFilesAdded": "Aucun fichier ajouté.",
     "orDropFilesHere": "Déposer vos fichiers ici, ou",

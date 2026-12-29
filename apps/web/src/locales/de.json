@@ -36,6 +36,12 @@
     "copy": "Ausfertigung"
   },
   "dashboard": {
+    "youCancelled": "Du hast die Übertragung abgebrochen.",
+    "senderCancelled": "Der Absender hat die Übertragung abgebrochen.",
+    "receiverCancelled": "Der Empfänger hat die Übertragung abgebrochen.",
+    "youDeclined": "Du hast die Übertragung abgelehnt.",
+    "receiverDeclined": "Der Empfänger hat die Übertragung abgelehnt.",
+    "retry": "Erneut versuchen",
     "addFiles": "Dateien hinzufügen",
     "noFilesAdded": "Keine Dateien hinzugefügt.",
     "orDropFilesHere": "oder lege Dateien hier ab",

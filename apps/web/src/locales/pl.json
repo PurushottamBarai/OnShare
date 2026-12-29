@@ -87,6 +87,12 @@
     "faq7A": "W zakładce Tekst na żywo dostępny jest notatnik z synchronizacją w czasie rzeczywistym dzięki Yjs CRDT."
   },
   "dashboard": {
+    "youCancelled": "Anulowano transfer na Twoje żądanie.",
+    "senderCancelled": "Nadawca anulował transfer.",
+    "receiverCancelled": "Odbiorca anulował transfer.",
+    "youDeclined": "Odrzucono transfer na Twoje żądanie.",
+    "receiverDeclined": "Odbiorca odrzucił transfer.",
+    "retry": "Spróbuj ponownie",
     "addFiles": "Dodaj Pliki",
     "noFilesAdded": "Nie dodano plików.",
     "orDropFilesHere": "lub upuść pliki tutaj",

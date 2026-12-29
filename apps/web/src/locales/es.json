@@ -87,6 +87,12 @@
     "faq7A": "En la pestaña Texto en vivo, OnShare ofrece un bloc de notas colaborativo impulsado por Yjs CRDTs. Puede compartir notas, código, enlaces y mensajes directamente con sincronización bidireccional en tiempo real."
   },
   "dashboard": {
+    "youCancelled": "Cancelaste la transferencia.",
+    "senderCancelled": "El remitente canceló la transferencia.",
+    "receiverCancelled": "El destinatario canceló la transferencia.",
+    "youDeclined": "Rechazaste la transferencia.",
+    "receiverDeclined": "El destinatario rechazó la transferencia.",
+    "retry": "Reintentar",
     "addFiles": "Agregar Archivos",
     "noFilesAdded": "No hay archivos agregados.",
     "orDropFilesHere": "o arrastra archivos aquí",

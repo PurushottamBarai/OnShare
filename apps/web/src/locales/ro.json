@@ -87,6 +87,12 @@
     "faq7A": "În fila Text live aveți un carnețel sincronizat în timp real prin CRDT-uri Yjs."
   },
   "dashboard": {
+    "youCancelled": "Ai anulat transferul.",
+    "senderCancelled": "Expeditorul a anulat transferul.",
+    "receiverCancelled": "Destinatarul a anulat transferul.",
+    "youDeclined": "Ai refuzat transferul.",
+    "receiverDeclined": "Destinatarul a refuzat transferul.",
+    "retry": "Reîncearcă",
     "addFiles": "Adaugă Fișiere",
     "noFilesAdded": "Niciun fișier adăugat.",
     "orDropFilesHere": "sau trage fișierele aici",

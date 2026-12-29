@@ -45,6 +45,91 @@ test.describe('Part 4: WebRTC File Transfer & Live Text Sharing', () => {
     }
   });
 
+  test('stopping an offer and dismissing the save picker report the correct side across a retry', async ({ browser }) => {
+    const sender = await (await browser.newContext()).newPage();
+    const receiver = await (await browser.newContext()).newPage();
+    await Promise.all([sender.goto('/send'), receiver.goto('/receive')]);
+    await sender.setInputFiles('input[type="file"]', {
+      name: 'offer.txt', mimeType: 'text/plain', buffer: Buffer.from('offer'),
+    });
+    const display = receiver.getByTestId('receive-code');
+    const accept = receiver.getByTestId('receive-accept-btn');
+    const match = async () => {
+      await expect(display).toHaveText(/\d{3} \d{3}/);
+      await sender.locator('input[maxlength="6"]:visible').fill((await display.innerText()).replace(/\s/g, ''));
+      await sender.locator('button[type="submit"]:visible').click();
+      await expect(accept).toBeVisible({ timeout: 10000 });
+    };
+    await match();
+    await sender.getByRole('button', { name: 'Cancel transfer' }).click();
+    await expect(receiver.getByText('The sender cancelled the transfer.')).toBeVisible();
+    await expect(sender.getByText(/You cancelled the transfer/)).toBeVisible();
+    await receiver.getByRole('button', { name: 'Retry' }).click();
+    await match();
+    await receiver.evaluate(() => {
+      window.showSaveFilePicker = async () => { throw new DOMException('Dismissed', 'AbortError'); };
+    });
+    await accept.click();
+    await expect(receiver.getByText('You cancelled the transfer.')).toBeVisible();
+    await expect(sender.getByText(/The receiver cancelled the transfer/)).toBeVisible();
+    await expect(sender.getByText(/You cancelled the transfer/)).toHaveCount(0);
+    await expect(receiver.getByText(/Connection Notice|Control channel failed/)).toHaveCount(0);
+  });
+
+  for (const actor of ['sender', 'receiver']) {
+    test(actor + ' cancellation during a transfer identifies who stopped it on both screens', async ({ browser }) => {
+      const sender = await (await browser.newContext()).newPage();
+      const receiver = await (await browser.newContext()).newPage();
+      await Promise.all([sender.goto('/send'), receiver.goto('/receive')]);
+      const display = receiver.getByTestId('receive-code');
+      await expect(display).toHaveText(/\d{3} \d{3}/);
+      const original = await display.innerText();
+      // Hold the second read so the transfer stays in progress until the click.
+      await sender.evaluate(() => {
+        const read = Blob.prototype.arrayBuffer;
+        let blocks = 0;
+        Blob.prototype.arrayBuffer = function () {
+          if (this.size === 1024 * 1024 && ++blocks === 2) {
+            return new Promise(resolve => { window.resumeRead = () => resolve(read.call(this)); });
+          }
+          return read.call(this);
+        };
+      });
+      await sender.setInputFiles('input[type="file"]', {
+        name: 'cancel.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(2 * 1024 * 1024),
+      });
+      await sender.locator('input[maxlength="6"]:visible').fill(original.replace(/\s/g, ''));
+      await sender.locator('button[type="submit"]:visible').click();
+      await receiver.getByTestId('receive-accept-btn').click();
+      await expect(receiver.getByText('Receiving files...')).toBeVisible();
+      await sender.waitForFunction(() => !!window.resumeRead);
+      if (actor === 'sender') {
+        // Exercise the signaling fallback if the last control message is lost.
+        await sender.evaluate(() => {
+          const channel = [...window.__activePeerManagers][0].controlChannel;
+          const send = channel.send.bind(channel);
+          channel.send = message => { if (JSON.parse(message).type !== 'cancel') send(message); };
+        });
+        await sender.getByRole('button', { name: 'Cancel transfer' }).click();
+        await expect(sender.getByText(/You cancelled the transfer/)).toBeVisible();
+        await expect(receiver.getByText('The sender cancelled the transfer.')).toBeVisible();
+        await receiver.getByRole('button', { name: 'Retry' }).click();
+      } else {
+        await receiver.getByRole('button', { name: 'Cancel', exact: true }).click();
+        await expect(receiver.getByText('You cancelled the transfer.')).toBeVisible();
+        await expect(sender.getByText(/The receiver cancelled the transfer/)).toBeVisible();
+      }
+      await sender.evaluate(() => window.resumeRead());
+      await expect(display).toHaveText(/\d{3} \d{3}/);
+      await expect(display).not.toHaveText(original);
+      for (const page of [sender, receiver]) {
+        await expect.poll(() => page.evaluate(() => window.__activePeerManagers.size)).toBe(0);
+        await expect(page.getByText(/Connection Notice|Control channel failed|Transfer Complete/)).toHaveCount(0);
+        await expect(page.getByRole('alert')).toHaveCount(0);
+      }
+    });
+  }
+
   test('single file transfer streams and completes end-to-end between two browser tabs', async ({ browser }) => {
     // 1. Receiver tab
     const receiverContext = await browser.newContext();

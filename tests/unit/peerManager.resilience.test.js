@@ -109,6 +109,36 @@ describe('PeerManager resilience', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('releases a cancelled peer immediately and bounds the wait for the final notice', async () => {
+    const onStateChange = vi.fn();
+    const pm = new PeerManager({ role: 'sender', onStateChange });
+    const pc = pm.pc = createPeer();
+    const control = pm.controlChannel = createChannel();
+    pm.manifestToSend = { transferId: 'file' };
+    pm.notifyTransferEnd('cancel');
+    pm.close(true);
+    expect(JSON.parse(control.send.mock.calls[0][0])).toEqual({ type: 'cancel', transferId: 'file' });
+    expect(pm.pc).toBeNull();
+    expect(pc.close).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(pc.close).toHaveBeenCalledOnce();
+    expect(onStateChange).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('distinguishes cancellation, decline and an actual failure for the current transfer', () => {
+    const pm = new PeerManager({ role: 'sender', onStateChange: vi.fn() });
+    const control = pm.controlChannel = createChannel();
+    pm.setupControlChannel(control, { transferId: 'file' });
+    const receive = (type, transferId, reason) => control.onmessage({ data: JSON.stringify({ type, transferId, reason }) });
+    receive('cancel', 'old');
+    receive('decline', 'old');
+    expect(pm.state).toBe('WAITING_ACCEPT');
+    receive('cancel', 'file', 'failed');
+    expect(pm.state).toBe('FAILED');
+    pm.close();
+  });
+
   it('fails promptly when the initial offer is rejected', async () => {
     const pc = createPeer({ connectionState: 'connecting' });
     installPeer(pc);

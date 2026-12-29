@@ -366,8 +366,31 @@ export class SignalingClient {
     return this.send(type, { to, payload });
   }
 
-  removeReceiver(receiverId) {
-    return this.send('session.removeReceiver', { receiverId });
+  removeReceiver(receiverId, reason) {
+    return this.send('session.removeReceiver', { receiverId, reason });
+  }
+
+  leaveSession(reason) {
+    const socket = this.joinSocket;
+    if (!socket || socket.readyState > 1) return;
+    if (socket.readyState === 1) {
+      this.send('session.leave', { reason });
+      return;
+    }
+    // Cancel can precede the join handshake. Detach this socket so cleanup and
+    // the next match cannot close it or receive its late signaling events.
+    this.joinSocket = null;
+    const timer = setTimeout(() => this.cleanSocket(socket), 5000);
+    socket.addEventListener('close', () => clearTimeout(timer), { once: true });
+    socket.addEventListener('open', () => {
+      try {
+        socket.send(serializeMessage('session.leave', { reason }));
+      } catch (err) {
+        log.debug('Could not notify sender before leaving', err);
+      } finally {
+        this.cleanSocket(socket);
+      }
+    }, { once: true });
   }
 
   regenerateCode() {
