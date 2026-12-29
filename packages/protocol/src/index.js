@@ -82,6 +82,7 @@ export const SessionAddReceiverPayloadSchema = z.object({
 
 export const SessionReceiverMatchedPayloadSchema = z.object({
   receiverId: z.string().min(1),
+  broadcastId: z.string().optional(),
 });
 
 export const ReceiverMatchedPayloadSchema = z.object({

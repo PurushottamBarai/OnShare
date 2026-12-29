@@ -93,7 +93,9 @@ export class Session {
         }, { status: 429 });
       }
       this.reserveReceiver(receiverId, joinToken);
-      sendWsMessage(this.senderSocket, 'session.receiverMatched', { receiverId, iceServers: body.iceServers });
+      sendWsMessage(this.senderSocket, 'session.receiverMatched', {
+        receiverId, iceServers: body.iceServers, broadcastId: this.broadcastId,
+      });
       return Response.json({ success: true });
     }
 
@@ -486,6 +488,7 @@ export class Session {
 
     if (this.broadcastCode) void this.retireBroadcast(this.broadcastCode);
     this.broadcastCode = code;
+    this.broadcastId = msgId;
     this.broadcastExpiresAt = expiresAt;
 
     sendWsMessage(this.senderSocket, 'session.broadcastCreated', {
@@ -608,6 +611,7 @@ export class Session {
     this.broadcastRevision++;
     const code = this.broadcastCode;
     this.broadcastCode = null;
+    this.broadcastId = null;
     if (code) await this.retireBroadcast(code);
   }
 
@@ -622,10 +626,13 @@ export class Session {
 
     const sender = this.senderSocket;
     // 1. Expire old broadcast code in OTP room so no new receiver can use it
+    const revision = this.broadcastRevision + 1;
     await this.expireBroadcastCode();
 
-    // 2. Generate and register fresh broadcast code
-    if (this.senderSocket === sender) await this.handleCreateBroadcast(msgId);
+    // A subsequent invalidate must win even if retiring the old code took time.
+    if (this.senderSocket === sender && this.broadcastRevision === revision) {
+      await this.handleCreateBroadcast(msgId);
+    }
   }
 
   async handleJoiningTimeout() {

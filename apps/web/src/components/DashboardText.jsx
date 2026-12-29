@@ -269,6 +269,7 @@ const DashboardText = forwardRef((props, ref) => {
               role="switch"
               aria-checked={isBroadcast}
               onClick={() => {
+                if (isBroadcast) signalingRef.current?.invalidateBroadcast();
                 setIsBroadcast(prev => !prev);
                 setBroadcastCode(null);
               }}

@@ -1,4 +1,4 @@
-import { parseAndValidateMessage, serializeMessage } from '@onshare/protocol';
+import { createMessage, parseAndValidateMessage, serializeMessage } from '@onshare/protocol';
 import { createLogger } from '../utils/logger.js';
 import { APP_CONFIG } from '../config.js';
 
@@ -24,6 +24,7 @@ export class SignalingClient {
     this.missedHeartbeats = 0;
     this.isManualClose = false;
     this.pendingMessages = [];
+    this.broadcastId = null;
   }
 
   getDefaultSignalingUrl() {
@@ -183,6 +184,7 @@ export class SignalingClient {
           break;
 
         case 'session.broadcastCreated':
+          if (msg.id !== this.broadcastId) return;
           this.emit('session.broadcastCreated', msg.payload);
           break;
 
@@ -194,6 +196,10 @@ export class SignalingClient {
           break;
 
         case 'session.receiverMatched':
+          if (msg.payload.broadcastId && msg.payload.broadcastId !== this.broadcastId) {
+            this.removeReceiver(msg.payload.receiverId);
+            return;
+          }
           if (msg.payload?.iceServers && Array.isArray(msg.payload.iceServers) && msg.payload.iceServers.length > 0) {
             this.iceServers = msg.payload.iceServers;
           }
@@ -317,15 +323,29 @@ export class SignalingClient {
   }
 
   createBroadcastCode() {
-    return this.send('session.createBroadcast', {});
+    return this.requestBroadcast('session.createBroadcast');
   }
 
   regenerateBroadcast() {
-    return this.send('session.regenerateBroadcast', {});
+    return this.requestBroadcast('session.regenerateBroadcast');
+  }
+
+  requestBroadcast(type) {
+    const { id } = createMessage(type);
+    if (!this.send(type, {}, id)) return false;
+    this.broadcastId = id;
+    return true;
   }
 
   invalidateBroadcast() {
-    return this.send('session.invalidateBroadcast', {});
+    this.broadcastId = null;
+    if (this.send('session.invalidateBroadcast', {})) return true;
+    // Revoke before accepting matches on a resumed socket.
+    if (this.senderToken && !this.isManualClose) {
+      this.pendingMessages.push(serializeMessage('session.invalidateBroadcast'));
+      return true;
+    }
+    return false;
   }
 
   joinBroadcast(code) {
@@ -402,6 +422,7 @@ export class SignalingClient {
 
   close() {
     this.isManualClose = true;
+    this.broadcastId = null;
     this.stopHeartbeat();
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     if (this.socket) this.cleanSocket(this.socket);

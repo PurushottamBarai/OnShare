@@ -289,7 +289,7 @@ export default function DashboardSend() {
   const updateSelection = (selection) => {
     filesRef.current = selection;
     setFiles(selection);
-    if (isBroadcast && broadcastCode) {
+    if (isBroadcast && signalingRef.current?.broadcastId) {
       signalingRef.current?.invalidateBroadcast();
       setBroadcastCode(null);
     }
@@ -372,6 +372,7 @@ export default function DashboardSend() {
             role="switch"
             aria-checked={isBroadcast}
             onClick={() => {
+              if (isBroadcast) signalingRef.current?.invalidateBroadcast();
               setIsBroadcast(prev => !prev);
               setBroadcastCode(null);
             }}
