@@ -124,7 +124,10 @@ export default function Home() {
               </div>
               
               <div className={`p-6 sm:p-8 flex flex-col bg-bg-base/30 ${activeTab === 'receive' ? 'block' : 'hidden'}`}>
-                <DashboardReceive onTextSessionActive={handleTextSessionActive} />
+                <DashboardReceive
+                  onTextSessionActive={handleTextSessionActive}
+                  onTextSessionEnd={lost => textSessionRef.current?.disconnectReceiver(lost)}
+                />
               </div>
               
               <div className={`p-6 sm:p-8 flex flex-col ${activeTab === 'text' ? 'block' : 'hidden'}`}>

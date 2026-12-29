@@ -14,7 +14,7 @@ function formatBytes(bytes) {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 }
 
-export default function DashboardReceive({ onTextSessionActive }) {
+export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd }) {
   const { t } = useTranslation();
   const [code, setCode] = useState(null);
   const [receiverState, setReceiverState] = useState('CONNECTING');
@@ -84,7 +84,8 @@ export default function DashboardReceive({ onTextSessionActive }) {
     });
     const fail = message => {
       if (signalingRef.current !== client) return;
-      if (['DONE', 'DECLINED', 'TEXT_ACTIVE'].includes(receiverStateRef.current)) return;
+      if (['DONE', 'DECLINED'].includes(receiverStateRef.current)) return;
+      if (receiverStateRef.current === 'TEXT_ACTIVE') onTextSessionEnd?.(true);
       if (receiverStateRef.current === 'TRANSFERRING') {
         setTransferStatus({ isActive: false, role: 'receiver' });
       }
@@ -158,7 +159,7 @@ export default function DashboardReceive({ onTextSessionActive }) {
       fail(payload.reason === 'sender_ended' ? 'Sender ended the session.' : 'Sender disconnected.');
     });
     listen('joinClose', () => {
-      if (['MATCHED', 'AWAITING_ACCEPT'].includes(receiverStateRef.current)) {
+      if (['MATCHED', 'AWAITING_ACCEPT', 'TEXT_ACTIVE'].includes(receiverStateRef.current)) {
         fail('Connection to the sender closed. Please try again.');
       }
     });
@@ -541,7 +542,10 @@ export default function DashboardReceive({ onTextSessionActive }) {
             <p className="text-xs text-text-secondary">Connected with sender. Switch to the Text Live tab to chat.</p>
             <button
               type="button"
-              onClick={() => initReceiver(true)}
+              onClick={() => {
+                onTextSessionEnd?.(false);
+                initReceiver(true);
+              }}
               className="text-xs px-3.5 py-1.5 rounded bg-bg-elevated border border-border-subtle hover:border-accent-primary text-text-primary transition-colors cursor-pointer"
             >
               End Session

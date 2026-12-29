@@ -183,6 +183,7 @@ test.describe('Part 4: WebRTC File Transfer & Live Text Sharing', () => {
   });
 
   test('live text session synchronizes bi-directionally with Yjs and enforces edit permissions', async ({ browser }) => {
+    test.setTimeout(60000);
     // 1. Receiver tab
     const receiverContext = await browser.newContext();
     const receiverPage = await receiverContext.newPage();
@@ -228,9 +229,18 @@ test.describe('Part 4: WebRTC File Transfer & Live Text Sharing', () => {
 
     // Receiver's editor becomes disabled
     await expect(receiverEditor).toBeDisabled({ timeout: 5000 });
-
-    await receiverContext.close();
+    await allowEditToggle.check();
+    await expect(receiverEditor).toBeEnabled();
+    await receiverEditor.fill('After permissions changed');
+    await expect(senderEditor).toHaveValue('After permissions changed');
     await senderContext.close();
+    await expect(receiverPage.getByText(/Sender disconnected. You can still copy/)).toBeVisible({ timeout: 35000 });
+    await expect(receiverEditor).toBeDisabled();
+    await expect(receiverEditor).toHaveValue('After permissions changed');
+    await receiverPage.getByRole('button', { name: 'New session' }).click();
+    await expect(receiverEditor).toBeEnabled();
+    await expect(receiverEditor).toHaveValue('');
+    await receiverContext.close();
   });
 });
 

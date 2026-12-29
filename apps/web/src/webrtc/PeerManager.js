@@ -360,6 +360,9 @@ export class PeerManager {
       this.dataChannel.binaryType = 'arraybuffer';
       this.textChannel = this.pc.createDataChannel('text', { ordered: true });
       this.textChannel.binaryType = 'arraybuffer';
+      if (manifestToSend?.mode === 'text') {
+        this.textChannel.onclose = () => this.failConnection('Live Text channel closed.');
+      }
 
       this.setupControlChannel(this.controlChannel, manifestToSend);
 
@@ -394,6 +397,9 @@ export class PeerManager {
         } else if (label === 'text') {
           this.textChannel = event.channel;
           this.textChannel.binaryType = 'arraybuffer';
+          this.textChannel.onclose = () => {
+            if (this.receivedMode === 'text') this.failConnection('Live Text channel closed.');
+          };
         }
 
         if (label === 'data' || label === 'text') {

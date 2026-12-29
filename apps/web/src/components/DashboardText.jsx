@@ -13,7 +13,7 @@ const DashboardText = forwardRef((props, ref) => {
   const [canEdit, setCanEdit] = useState(true);
   const [validity] = useState(60);
   const [codeEntry, setCodeEntry] = useState('');
-  const [, setReceivers] = useState([]);
+  const [receivers, setReceivers] = useState([]);
   const [codeError, setCodeError] = useState(null);
   const [textLimitWarning, setTextLimitWarning] = useState(false);
   const [lockoutSeconds, setLockoutSeconds] = useState(0);
@@ -29,8 +29,25 @@ const DashboardText = forwardRef((props, ref) => {
   const textSessionRef = useRef(null);
   const textareaRef = useRef(null);
 
+  const startLocalDocument = () => {
+    setText('');
+    setCanEdit(true);
+    setTextLimitWarning(false);
+    setMode('sender');
+  };
+
   useImperativeHandle(ref, () => ({
     connectReceiverPeer: (pm) => {
+      signalingRef.current?.endSession();
+      signalingRef.current = null;
+      peerManagersRef.current.forEach(peer => peer.close());
+      peerManagersRef.current.clear();
+      setReceivers([]);
+      setBroadcastCode(null);
+      setIsBroadcast(false);
+      setCodeError(null);
+      setCodeEntry('');
+      setText('');
       if (textSessionRef.current) {
         textSessionRef.current.destroy();
         textSessionRef.current = null;
@@ -45,11 +62,21 @@ const DashboardText = forwardRef((props, ref) => {
       setCanEdit(session.canEdit);
       setMode('receiver');
       setTransferStatus({ isActive: true, role: 'text', details: 'Live Text' });
+    },
+    disconnectReceiver: lost => {
+      if (textSessionRef.current?.role !== 'receiver') return;
+      textSessionRef.current.destroy();
+      textSessionRef.current = null;
+      setTransferStatus({ isActive: false, role: null, details: '' });
+      if (lost) {
+        setCanEdit(false);
+        setMode('disconnected');
+      } else startLocalDocument();
     }
   }));
 
   useEffect(() => {
-    if (mode === 'receiver') return;
+    if (mode !== 'sender') return;
     if (textSessionRef.current) return;
 
     const session = new TextSession({
@@ -294,7 +321,7 @@ const DashboardText = forwardRef((props, ref) => {
             <input
               type="checkbox"
               checked={canEdit}
-              disabled={mode === 'receiver'}
+              disabled={mode !== 'sender'}
               onChange={(e) => handleToggleEdit(e.target.checked)}
               className="w-3.5 h-3.5 rounded text-accent-primary focus:ring-accent-primary border-border-subtle cursor-pointer disabled:opacity-50"
             />
@@ -333,7 +360,7 @@ const DashboardText = forwardRef((props, ref) => {
         <textarea
           ref={textareaRef}
           value={text}
-          disabled={!canEdit && mode === 'receiver'}
+          disabled={!canEdit && mode !== 'sender'}
           onChange={handleTextChange}
           placeholder={mode === 'receiver' && !canEdit ? t('dashboard.waitingForSender') : t('dashboard.typeOrPasteText')}
           className="w-full flex-1 min-h-[200px] max-h-[500px] p-4 bg-transparent text-text-primary font-mono text-sm leading-relaxed resize-none focus:outline-none"
@@ -342,10 +369,19 @@ const DashboardText = forwardRef((props, ref) => {
           <span>{t('dashboard.liveNotepad', 'Live Notepad')}</span>
           <div className="flex items-center gap-3">
             <span>{text.length.toLocaleString()} / {MAX_TEXT_CHARACTERS.toLocaleString()}</span>
-            <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-status-success"></span> Sync on</span>
+            <span>{mode === 'receiver' || receivers.length ? 'Sync on' : 'Sync off'}</span>
           </div>
         </div>
       </div>
+
+      {mode === 'disconnected' && (
+        <div role="alert" className="flex justify-between items-center gap-3 text-sm">
+          <span>Sender disconnected. You can still copy or download the text.</span>
+          <button type="button" onClick={startLocalDocument} className="text-accent-primary cursor-pointer">
+            New session
+          </button>
+        </div>
+      )}
 
       {textLimitWarning && (
         <div className="flex items-center justify-between p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl text-amber-700 dark:text-amber-400 text-xs">
