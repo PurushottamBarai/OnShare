@@ -76,7 +76,7 @@ test.describe('Part 4: WebRTC File Transfer & Live Text Sharing', () => {
     await expect(receiver.getByText(/Connection Notice|Control channel failed/)).toHaveCount(0);
   });
 
-  for (const actor of ['sender', 'receiver']) {
+  for (const actor of ['sender', 'legacy sender', 'receiver']) {
     test(actor + ' cancellation during a transfer identifies who stopped it on both screens', async ({ browser }) => {
       const sender = await (await browser.newContext()).newPage();
       const receiver = await (await browser.newContext()).newPage();
@@ -103,16 +103,24 @@ test.describe('Part 4: WebRTC File Transfer & Live Text Sharing', () => {
       await receiver.getByTestId('receive-accept-btn').click();
       await expect(receiver.getByText('Receiving files...')).toBeVisible();
       await sender.waitForFunction(() => !!window.resumeRead);
-      if (actor === 'sender') {
+      if (actor !== 'receiver') {
         // Exercise the signaling fallback if the last control message is lost.
-        await sender.evaluate(() => {
-          const channel = [...window.__activePeerManagers][0].controlChannel;
+        await sender.evaluate(legacy => {
+          const peer = [...window.__activePeerManagers][0];
+          const channel = peer.controlChannel;
           const send = channel.send.bind(channel);
           channel.send = message => { if (JSON.parse(message).type !== 'cancel') send(message); };
-        });
+          if (legacy) {
+            // Older clients omit the reason, so the server sends peer.left/removed.
+            const client = peer.signalingClient;
+            const remove = client.removeReceiver.bind(client);
+            client.removeReceiver = id => remove(id);
+          }
+        }, actor === 'legacy sender');
         await sender.getByRole('button', { name: 'Cancel transfer' }).click();
         await expect(sender.getByText(/You cancelled the transfer/)).toBeVisible();
         await expect(receiver.getByText('The sender cancelled the transfer.')).toBeVisible();
+        await expect(receiver.getByText(/Sender disconnected|Connection Notice/)).toHaveCount(0);
         await receiver.getByRole('button', { name: 'Retry' }).click();
       } else {
         await receiver.getByRole('button', { name: 'Cancel', exact: true }).click();

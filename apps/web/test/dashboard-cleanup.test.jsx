@@ -2,12 +2,38 @@ import React from 'react';
 import { it, expect, vi } from 'vitest';
 import { act, fireEvent, render } from '@testing-library/react';
 import DashboardSend from '../src/components/DashboardSend.jsx';
+import DashboardReceive from '../src/components/DashboardReceive.jsx';
 import DashboardText from '../src/components/DashboardText.jsx';
 import { SignalingClient } from '../src/signaling/SignalingClient.js';
 import { PeerManager } from '../src/webrtc/PeerManager.js';
 import { SenderPipeline } from '../src/transfer/senderPipeline.js';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => key }) }));
+
+it.each([
+  ['peer.left', 'removed', 'dashboard.senderCancelled'],
+  ['peer.left', 'cancelled', 'dashboard.senderCancelled'],
+  ['peer.left', 'failed', 'The sender could not complete the transfer.'],
+  ['peer.left', 'disconnected', 'Sender disconnected.'],
+  ['session.closed', 'sender_left', 'Sender disconnected.'],
+])('handles %s with reason %s while negotiating and ignores a late close', (event, reason, expected) => {
+  const connect = vi.spyOn(SignalingClient.prototype, 'connectReceiver').mockImplementation(() => {});
+  vi.spyOn(PeerManager.prototype, 'init').mockImplementation(() => {});
+  const { container, unmount } = render(<DashboardReceive />);
+  try {
+    const client = connect.mock.instances[0];
+    act(() => client.emit('receiver.matched', { iceServers: [] }));
+    act(() => {
+      client.emit(event, { reason });
+      client.emit('joinClose', {});
+    });
+    expect(container.textContent).toContain(expected);
+    expect(container.textContent.includes('Connection Notice')).toBe(expected !== 'dashboard.senderCancelled');
+  } finally {
+    unmount();
+    vi.restoreAllMocks();
+  }
+});
 
 it.each(['files', 'text'])('starts a fresh %s session after expiration without a reload', mode => {
   const connect = vi.spyOn(SignalingClient.prototype, 'connectSender').mockImplementation(function () {

@@ -166,7 +166,10 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
     });
 
     listen('peer.left', ({ reason }) => {
-      if (reason === 'cancelled') senderCancelled();
+      // Older signaling servers report a sender's session.removeReceiver as
+      // "removed", even when the sender supplied an explicit cancellation.
+      const removedFileOffer = reason === 'removed' && peerManagerRef.current?.receivedMode !== 'text';
+      if (reason === 'cancelled' || removedFileOffer) senderCancelled();
       else fail(reason === 'failed' ? 'The sender could not complete the transfer.' : 'Sender disconnected.');
     });
     listen('session.closed', payload => {
