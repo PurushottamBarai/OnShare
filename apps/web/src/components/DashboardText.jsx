@@ -1,3 +1,4 @@
+import { useClipboard } from '../hooks/useClipboard.js';
 import React, { useState, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
 import { SignalingClient } from '../signaling/SignalingClient.js';
 import { PeerManager } from '../webrtc/PeerManager.js';
@@ -22,8 +23,8 @@ const DashboardText = forwardRef(({ onSessionChange }, ref) => {
   const [mode, setMode] = useState('sender');
   const [isBroadcast, setIsBroadcast] = useState(false);
   const [broadcastCode, setBroadcastCode] = useState(null);
-  const [copiedCode, setCopiedCode] = useState(false);
-  const [copiedText, setCopiedText] = useState(false);
+  const { copy: copyCode, copied: copiedCode, failed: copyFailed } = useClipboard(broadcastCode);
+  const { copy: handleCopyAll, copied: copiedText, failed: textCopyFailed } = useClipboard(text);
 
   const signalingRef = useRef(null);
   const peerManagersRef = useRef(new Map());
@@ -238,17 +239,6 @@ const DashboardText = forwardRef(({ onSessionChange }, ref) => {
     }
   };
 
-  const handleCopyAll = async () => {
-    if (!text) return;
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedText(true);
-      setTimeout(() => setCopiedText(false), APP_CONFIG.ui.copiedFeedbackMs);
-    } catch {
-      void 0;
-    }
-  };
-
   const handleDownloadTxt = () => {
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -367,6 +357,7 @@ const DashboardText = forwardRef(({ onSessionChange }, ref) => {
         </div>
       </div>
 
+      {textCopyFailed && <p role="alert">{t('common.textCopyError', 'Could not copy. You can still download the text.')}</p>}
       <div className="flex flex-col flex-1 border border-border-subtle rounded-xl bg-bg-surface overflow-hidden shadow-sm">
         <textarea
           ref={textareaRef}
@@ -440,11 +431,7 @@ const DashboardText = forwardRef(({ onSessionChange }, ref) => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(broadcastCode);
-                    setCopiedCode(true);
-                    setTimeout(() => setCopiedCode(false), APP_CONFIG.ui.copiedFeedbackMs);
-                  }}
+                  onClick={copyCode}
                   className={`px-3 py-1.5 rounded font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${
                     copiedCode
                       ? 'bg-status-success/15 border border-status-success/40 text-status-success'
@@ -511,6 +498,7 @@ const DashboardText = forwardRef(({ onSessionChange }, ref) => {
               </div>
             </form>
           )}
+          {copyFailed && <p role="alert">{t('common.copyError', 'Could not copy. Select and copy manually.')}</p>}
           {codeError && <p role="alert" className="text-xs text-status-error mt-2">{codeError}</p>}
           {peerNotice && (
             <p role="status" className="text-sm text-text-secondary mt-2">

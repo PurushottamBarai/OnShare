@@ -1,3 +1,4 @@
+import { useClipboard } from '../hooks/useClipboard.js';
 import React, { useState, useEffect, useRef } from 'react';
 import { SignalingClient } from '../signaling/SignalingClient.js';
 import { PeerManager } from '../webrtc/PeerManager.js';
@@ -33,7 +34,7 @@ export default function DashboardSend({ onSessionChange }) {
   const [isDragging, setIsDragging] = useState(false);
   const [isBroadcast, setIsBroadcast] = useState(false);
   const [broadcastCode, setBroadcastCode] = useState(null);
-  const [copiedCode, setCopiedCode] = useState(false);
+  const { copy: copyCode, copied: copiedCode, failed: copyFailed } = useClipboard(broadcastCode);
 
   const signalingRef = useRef(null);
   const peerManagersRef = useRef(new Map());
@@ -621,11 +622,7 @@ export default function DashboardSend({ onSessionChange }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(broadcastCode);
-                    setCopiedCode(true);
-                    setTimeout(() => setCopiedCode(false), APP_CONFIG.ui.copiedFeedbackMs);
-                  }}
+                  onClick={copyCode}
                   className={`px-3 py-1.5 rounded font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${
                     copiedCode
                       ? 'bg-status-success/15 border border-status-success/40 text-status-success'
@@ -693,6 +690,7 @@ export default function DashboardSend({ onSessionChange }) {
             {lockoutSeconds > 0 && <LockoutBanner remainingSeconds={lockoutSeconds} message="Too many attempts." />}
           </form>
         )}
+        {copyFailed && <p role="alert">{t('common.copyError', 'Could not copy. Select and copy manually.')}</p>}
         {codeError && <p role="alert" className="text-xs text-status-error mt-2">{codeError}</p>}
       </div>
     </div>

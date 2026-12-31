@@ -1,3 +1,4 @@
+import { useClipboard } from '../hooks/useClipboard.js';
 import { cacheReceiverCode, readReceiverCode } from '../utils/browserStorage.js';
 import React, { useState, useEffect, useRef } from 'react';
 import { SignalingClient } from '../signaling/SignalingClient.js';
@@ -21,7 +22,7 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
   const [receiverState, setReceiverState] = useState('CONNECTING');
   const [errorMessage, setErrorMessage] = useState(null);
   const [cancelNotice, setCancelNotice] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const { copy: handleCopyCode, copied, failed: copyFailed } = useClipboard(code);
   const [manifest, setManifest] = useState(null);
 
   const [transferProgress, setTransferProgress] = useState({ percent: 0, bytesReceived: 0, totalSize: 0, speedBps: 0, timeRemainingSec: 0 });
@@ -58,7 +59,6 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
     cleanup();
     setCode(null);
     setCancelNotice(false);
-    setCopied(false);
     setJoinError(null);
     if (forceNew) {
       setJoinCode('');
@@ -226,17 +226,6 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
     return cleanup;
   }, []);
 
-  const handleCopyCode = async () => {
-    if (!code) return;
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), APP_CONFIG.ui.copiedFeedbackMs);
-    } catch {
-      void 0;
-    }
-  };
-
   const handleRegenerate = () => {
     signalingRef.current?.regenerateCode();
     initReceiver(true);
@@ -400,6 +389,7 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
                 )}
               </button>
             </div>
+            {copyFailed && <p role="alert">{t('common.copyError', 'Could not copy. Select and copy manually.')}</p>}
           </div>
 
           <div className="relative flex py-0.5 items-center">
