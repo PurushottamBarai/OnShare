@@ -1,3 +1,4 @@
+import { checkLimit, rejectionPayload } from './limiter.js';
 import { parseAndValidateMessage, ERROR_CODES } from '@onshare/protocol';
 import { namespacedKey, sendWsMessage, createWebSocketResponse, lookup } from './utils.js';
 import { createLogger } from './logger.js';
@@ -316,12 +317,9 @@ export class OtpRoom {
             if (this.roomState !== 'WAITING' || now >= this.expiresAt) break;
             attempts.push(now);
             ownsJoin = joining = true;
-            const limiter = this.env.LIMITER.get(this.env.LIMITER.idFromName(limiterKey));
-            const allowed = await limiter.fetch(new Request('http://internal/check', {
-              method: 'POST', body: JSON.stringify({ action: 'join_broadcast' }),
-            }));
-            if (!allowed.ok) {
-              sendWsMessage(serverWs, 'error', { code: ERROR_CODES.RATE_LIMITED, message: 'Too many attempts' }, msg.id);
+            const rejection = await checkLimit(this.env, limiterKey, 'join_broadcast');
+            if (rejection) {
+              sendWsMessage(serverWs, 'error', await rejectionPayload(rejection), msg.id);
               break;
             }
             const otpKey = namespacedKey(targetCode, this.workerNamespace);

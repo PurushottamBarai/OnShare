@@ -5,11 +5,11 @@
 
 import { OtpRoom } from './otp-room.js';
 import { Session } from './session.js';
-import { Limiter } from './limiter.js';
+import { Limiter, checkLimit } from './limiter.js';
 import { allocateCode, namespacedKey, hashAddress, getClientIp, lookup } from './utils.js';
-import { createLogger } from './logger.js';
-
-const log = createLogger('SignalingWorker');
+async function clientKey(request, ctx, namespace) {
+  return namespacedKey(await hashAddress(getClientIp(request, ctx)), namespace);
+}
 
 function getWorkerNamespace(request, url, env) {
   if (env.NODE_ENV !== 'test') return 'default';
@@ -67,22 +67,9 @@ export default {
 
         const namespace = getWorkerNamespace(request, url, env);
         // Network address rate limit check (TRD 4.2)
-        const ip = getClientIp(request, ctx);
-        const ipHash = await hashAddress(ip);
-        const limiterKey = namespacedKey(ipHash, namespace);
-
-        if (env?.LIMITER) {
-          const limiterStub = env.LIMITER.get(env.LIMITER.idFromName(limiterKey));
-          const checkRes = await limiterStub.fetch(new Request('http://internal/check', {
-            method: 'POST',
-            body: JSON.stringify({ action: 'create_code' }),
-          }));
-
-          if (!checkRes.ok) {
-            const err = await checkRes.json().catch((parseErr) => { log.warn('Failed to parse limiter response', parseErr); return {}; });
-            return Response.json(err, { status: 429 });
-          }
-        }
+        const limiterKey = await clientKey(request, ctx, namespace);
+        const rejection = await checkLimit(env, limiterKey, 'create_code');
+        if (rejection) return rejection;
 
         // Check if client requested resuming an existing active code (e.g. page refresh)
         const resumeCode = url.searchParams.get('resumeCode');
@@ -122,20 +109,10 @@ export default {
         }
 
         // Rate check only on new sessions
-        if (!isReconnect && env?.LIMITER) {
-          const ip = getClientIp(request, ctx);
-          const ipHash = await hashAddress(ip);
-          const limiterKey = namespacedKey(ipHash, namespace);
-          const limiterStub = env.LIMITER.get(env.LIMITER.idFromName(limiterKey));
-          const checkRes = await limiterStub.fetch(new Request('http://internal/check', {
-            method: 'POST',
-            body: JSON.stringify({ action: 'create_session' }),
-          }));
-
-          if (!checkRes.ok) {
-            const err = await checkRes.json().catch((parseErr) => { log.warn('Failed to parse limiter response', parseErr); return {}; });
-            return Response.json(err, { status: 429 });
-          }
+        if (!isReconnect) {
+          const key = await clientKey(request, ctx, namespace);
+          const rejection = await checkLimit(env, key, 'create_session');
+          if (rejection) return rejection;
         }
 
         const sessionId = sessionIdParam || `sess_${crypto.randomUUID()}`;

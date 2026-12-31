@@ -1,3 +1,4 @@
+import { rejectionPayload } from '../limiter.js';
 import { sendWsMessage } from '../utils.js';
 import { MAX_MESSAGE_SIZE } from '@onshare/protocol';
 import { SERVICE_CONFIG } from '../constants.js';
@@ -131,14 +132,8 @@ export function attachWebSocketServer(server, { worker, env, port }) {
         try {
           const response = await worker.fetch(workerReq, env, { clientIp: clientAddress(req) });
           if (response.status !== 101 && serverSide.readyState === WebSocket.OPEN) {
-            const limited = response.status === 429;
-            const details = limited ? await response.json().catch(() => ({})) : {};
-            sendWsMessage(serverSide, 'error', {
-              code: limited ? 'RATE_LIMITED' : response.status === 401 ? 'UNAUTHORIZED' : 'BAD_MESSAGE',
-              message: limited ? 'Too many requests' : 'Connection rejected',
-              retryAfter: details.retryAfter,
-            });
-            serverSide.close(1008, 'Connection rejected');
+            sendWsMessage(serverSide, 'error', await rejectionPayload(response));
+            serverSide.close(response.status >= 500 ? 1013 : 1008, 'Connection rejected');
           }
         } catch (err) {
           log.error('WebSocket worker handler failed', err, { path: url.pathname });

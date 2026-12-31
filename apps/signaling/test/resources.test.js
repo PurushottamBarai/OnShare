@@ -20,15 +20,16 @@ describe('signaling resource limits', () => {
     expect(ns.instances.size).toBe(0);
   });
 
-  it.each([401, 429, 400])('reports a %i worker rejection and explicitly closes the upgrade', async status => {
+  it.each([401, 429, 400, 503])('reports a %i worker rejection and explicitly closes the upgrade', async status => {
     const server = { on: vi.fn() };
     const worker = { fetch: vi.fn().mockResolvedValue(Response.json({ retryAfter: 7 }, { status })) };
     const wss = attachWebSocketServer(server, { worker, env: {}, port: 8787 });
     const ws = { readyState: 1, send: vi.fn(), close: vi.fn(), on: vi.fn() };
     vi.spyOn(wss, 'handleUpgrade').mockImplementation((req, socket, head, callback) => callback(ws));
     server.on.mock.calls[0][1]({ headers: {}, url: '/ws/session' }, {}, null);
-    await vi.waitFor(() => expect(ws.close).toHaveBeenCalledWith(1008, 'Connection rejected'));
+    await vi.waitFor(() => expect(ws.close).toHaveBeenCalledWith(status === 503 ? 1013 : 1008, 'Connection rejected'));
     expect(JSON.parse(ws.send.mock.calls[0][0]).type).toBe('error');
+    if (status === 503) expect(JSON.parse(ws.send.mock.calls[0][0]).payload.code).toBe('INTERNAL_ERROR');
     wss.close();
   });
 

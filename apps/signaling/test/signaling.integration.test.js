@@ -116,6 +116,11 @@ describe('Signaling Service Integration Flows (TRD Section 15)', () => {
     headers: { Upgrade: 'websocket', 'x-test-worker-index': 'spoofed' },
   }), env);
 
+  it.each(['receiver', 'session'])('preserves limiter capacity status for %s', async path => {
+    env.LIMITER.get = () => ({ fetch: async () => Response.json({ error: 'Service busy' }, { status: 503 }) });
+    expect((await open(path)).status).toBe(503);
+  });
+
   it('excludes test controls and client namespaces by default', async () => {
     for (const path of ['reset-limiter', 'expire-code', 'shutdown']) {
       expect((await worker.fetch(new Request('https://local/test/' + path), env)).status).toBe(404);

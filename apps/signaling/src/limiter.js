@@ -8,6 +8,27 @@ import { SERVICE_CONFIG } from './constants.js';
 const log = createLogger('Limiter');
 const { rateLimit } = SERVICE_CONFIG;
 
+export async function checkLimit(env, key, action) {
+  if (!env.LIMITER) return null;
+  const limiter = env.LIMITER.get(env.LIMITER.idFromName(key));
+  const response = await limiter.fetch(new Request('http://internal/check', {
+    method: 'POST',
+    body: JSON.stringify({ action }),
+  }));
+  return response.ok ? null : response;
+}
+
+export async function rejectionPayload(response) {
+  if (response.status >= 500) {
+    return { code: 'INTERNAL_ERROR', message: 'Service busy. Please try again later.' };
+  }
+  if (response.status === 429) {
+    const details = await response.json().catch(() => ({}));
+    return { code: 'RATE_LIMITED', message: 'Too many requests', retryAfter: details.retryAfter };
+  }
+  return { code: response.status === 401 ? 'UNAUTHORIZED' : 'BAD_MESSAGE', message: 'Connection rejected' };
+}
+
 export class Limiter {
   constructor(state, env) {
     this.state = state;
