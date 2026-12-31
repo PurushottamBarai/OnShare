@@ -1,3 +1,5 @@
+import { BroadcastToggle, SharingControls } from './SharingControls.jsx';
+import { useSharingControls } from '../hooks/useSharingControls.js';
 import { useClipboard } from '../hooks/useClipboard.js';
 import React, { useState, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
 import { SignalingClient } from '../signaling/SignalingClient.js';
@@ -13,20 +15,16 @@ const DashboardText = forwardRef(({ onSessionChange }, ref) => {
   const [text, setText] = useState('');
   const [canEdit, setCanEdit] = useState(true);
   const [validity] = useState(60);
-  const [codeEntry, setCodeEntry] = useState('');
   const [receivers, setReceivers] = useState([]);
-  const [codeError, setCodeError] = useState(null);
   const [peerNotice, setPeerNotice] = useState(null);
   const [textLimitWarning, setTextLimitWarning] = useState(false);
-  const [lockoutSeconds, setLockoutSeconds] = useState(0);
   const [deviceLabel] = useState(() => generateDeviceLabel().fullLabel);
   const [mode, setMode] = useState('sender');
-  const [isBroadcast, setIsBroadcast] = useState(false);
-  const [broadcastCode, setBroadcastCode] = useState(null);
-  const { copy: copyCode, copied: copiedCode, failed: copyFailed } = useClipboard(broadcastCode);
   const { copy: handleCopyAll, copied: copiedText, failed: textCopyFailed } = useClipboard(text);
 
   const signalingRef = useRef(null);
+  const controls = useSharingControls(signalingRef);
+  const { broadcastCode, setBroadcastCode, setCodeError, setCodeEntry, setIsBroadcast } = controls;
   const peerManagersRef = useRef(new Map());
   const textSessionRef = useRef(null);
   const textareaRef = useRef(null);
@@ -177,32 +175,10 @@ const DashboardText = forwardRef(({ onSessionChange }, ref) => {
       releasePeer(payload.peerId);
     });
 
-    client.on('error', (payload) => {
-      if (payload.code === 'RATE_LIMITED') {
-        setLockoutSeconds(payload.retryAfter || APP_CONFIG.signaling.defaultRetryAfterSeconds);
-        setCodeError('Too many attempts.');
-      } else {
-        setCodeError(payload.message || 'Error');
-      }
-    });
+    client.on('error', controls.onError);
 
     client.connectSender({ validity, mode: 'text' });
   };
-
-  useEffect(() => {
-    if (lockoutSeconds <= 0) return;
-    const timer = setInterval(() => {
-      setLockoutSeconds(prev => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          setCodeError(null);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, APP_CONFIG.ui.lockoutTickMs);
-    return () => clearInterval(timer);
-  }, [lockoutSeconds]);
 
   useEffect(() => {
     const peerManagers = peerManagersRef.current;
@@ -249,31 +225,13 @@ const DashboardText = forwardRef(({ onSessionChange }, ref) => {
     setTimeout(() => URL.revokeObjectURL(url), APP_CONFIG.transfer.objectUrlRevokeDelayMs);
   };
 
-  const handleAddReceiver = (e) => {
-    e.preventDefault();
-    if (!codeEntry || codeEntry.length !== 6 || lockoutSeconds > 0) return;
-    if (!text || text.trim().length === 0) {
+  const prepareSession = () => {
+    if (!text.trim()) {
       setCodeError(t('dashboard.enterTextFirst', 'Please enter some text to send'));
-      return;
+      return null;
     }
-    setCodeError(null);
     ensureSession();
-    if (!signalingRef.current?.addReceiver(codeEntry)) setCodeError('Connection unavailable. Please try again.');
-  };
-
-  const handleStartBroadcast = () => {
-    if (!text || text.trim().length === 0) {
-      setCodeError(t('dashboard.enterTextFirst', 'Please enter some text to send'));
-      return;
-    }
-    setCodeError(null);
-    ensureSession();
-    if (!signalingRef.current?.createBroadcastCode()) setCodeError('Connection unavailable. Please try again.');
-  };
-
-  const handleRegenerateBroadcast = () => {
-    ensureSession();
-    if (!signalingRef.current?.regenerateBroadcast()) setCodeError('Connection unavailable. Please try again.');
+    return signalingRef.current;
   };
 
   return (
@@ -287,33 +245,7 @@ const DashboardText = forwardRef(({ onSessionChange }, ref) => {
         </div>
 
         {mode === 'sender' && (
-          <div className="flex items-center gap-2">
-            <details className="broadcast-help">
-              <summary>{t('dashboard.broadcastMode', 'Broadcast Mode')} <span aria-hidden="true">?</span></summary>
-              <p>{t('dashboard.broadcastHint', 'Turn on broadcast to generate one code for multiple receivers. Share it only with people you trust.')}</p>
-            </details>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={isBroadcast}
-              aria-label={t('dashboard.broadcastMode')}
-              onClick={() => {
-                if (isBroadcast) signalingRef.current?.invalidateBroadcast();
-                setIsBroadcast(prev => !prev);
-                setBroadcastCode(null);
-              }}
-              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 transition-colors duration-200 ease-in-out focus:outline-none ${
-                isBroadcast ? 'bg-accent-primary border-accent-primary' : 'bg-bg-elevated border-border-subtle'
-              }`}
-            >
-              <span
-                aria-hidden="true"
-                className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-bg-base shadow-sm ring-0 transition duration-200 ease-in-out ${
-                  isBroadcast ? 'translate-x-4' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
+          <BroadcastToggle isBroadcast={controls.isBroadcast} onToggle={controls.onToggle} />
         )}
         
         <div className="flex items-center gap-3">
@@ -412,94 +344,7 @@ const DashboardText = forwardRef(({ onSessionChange }, ref) => {
 
       {mode === 'sender' && (
         <div className="mt-auto flex flex-col w-full">
-          {isBroadcast ? (
-            broadcastCode ? (
-              <div className="flex items-center justify-between p-3 rounded-lg bg-bg-elevated border border-border-subtle">
-                <span className="text-xl font-mono font-bold tracking-widest text-accent-primary select-all">
-                  {broadcastCode}
-                </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleRegenerateBroadcast}
-                  className="px-3 py-1.5 rounded text-xs font-medium bg-bg-surface hover:bg-bg-elevated border border-border-subtle hover:border-accent-primary text-text-primary flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                  </svg>
-                  <span>Regenerate</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={copyCode}
-                  className={`px-3 py-1.5 rounded font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${
-                    copiedCode
-                      ? 'bg-status-success/15 border border-status-success/40 text-status-success'
-                      : 'bg-accent-primary hover:bg-accent-hover text-bg-base'
-                  }`}
-                >
-                  {copiedCode ? (
-                    <>
-                      <svg className="w-3.5 h-3.5 text-status-success" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7" />
-                      </svg>
-                      <span className="text-status-success font-semibold">Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                      </svg>
-                      <span>Copy</span>
-                    </>
-                  )}
-                </button>
-              </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={handleStartBroadcast}
-                className="w-full py-2.5 px-4 rounded bg-accent-primary hover:bg-accent-hover text-bg-base font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm"
-              >
-                <span>{t('dashboard.generateCode', 'Generate sharing code')}</span>
-                <svg className="w-4 h-4 transform rotate-90" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-                </svg>
-              </button>
-            )
-          ) : (
-            <form onSubmit={handleAddReceiver} className="flex flex-col w-full">
-              <span className="text-[13px] font-medium text-text-secondary mb-2">{t('dashboard.enterReceiveCode')}</span>
-              <div className="flex w-full">
-                <input
-                  type="text"
-                  maxLength={6}
-                  value={codeEntry}
-                  onChange={(e) => setCodeEntry(e.target.value.replace(/\D/g, ''))}
-                  placeholder={t('dashboard.receiverCode')}
-                  aria-label={t('dashboard.receiverCode')}
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  disabled={lockoutSeconds > 0}
-                  className="flex-1 px-4 py-2.5 rounded-l bg-bg-elevated border border-r-0 border-border-subtle focus:border-accent-primary text-text-primary font-mono text-sm tracking-widest placeholder:tracking-normal placeholder:font-sans focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  aria-label={t('nav.send')}
-                  disabled={codeEntry.length !== 6 || lockoutSeconds > 0}
-                  className="px-4 py-2.5 rounded-r border border-l-0 border-accent-primary bg-accent-primary hover:bg-accent-hover disabled:opacity-50 text-bg-base flex items-center justify-center transition-colors cursor-pointer"
-                >
-                  <span className="mr-2 font-semibold">{t('nav.send')}</span>
-                  <svg className="w-4 h-4 transform rotate-90 -ml-0.5 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-                  </svg>
-                </button>
-              </div>
-            </form>
-          )}
-          {copyFailed && <p role="alert">{t('common.copyError', 'Could not copy. Select and copy manually.')}</p>}
-          {codeError && <p role="alert" className="text-xs text-status-error mt-2">{codeError}</p>}
+          <SharingControls controls={controls} prepareSession={prepareSession} />
           {peerNotice && (
             <p role="status" className="text-sm text-text-secondary mt-2">
               {peerNotice === 'declined' ? t('dashboard.receiverDeclined') : t('dashboard.receiverCancelled')}
