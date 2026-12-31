@@ -45,6 +45,24 @@ test.describe('Part 4: WebRTC File Transfer & Live Text Sharing', () => {
     }
   });
 
+  test('idle tabs stay unmounted and navigation preserves unsent files and text', async ({ page }) => {
+    await page.goto('/send');
+    const tab = path => page.locator(`[data-testid="route-dashboard"] a[href="/${path}"]`);
+    await tab('text').waitFor();
+    await expect(page.getByTestId('receive-code')).toHaveCount(0);
+    await expect(page.locator('textarea')).toHaveCount(0);
+    await page.setInputFiles('input[type="file"]', {
+      name: 'draft.txt', mimeType: 'text/plain', buffer: Buffer.from('keep'),
+    });
+    await tab('text').click();
+    await page.locator('textarea').fill('keep this draft');
+    await tab('send').click();
+    await expect(page.getByText('draft.txt')).toBeVisible();
+    await tab('text').click();
+    await expect(page.locator('textarea')).toHaveValue('keep this draft');
+    await expect(page.getByTestId('receive-code')).toHaveCount(0);
+  });
+
   test('stopping an offer and dismissing the save picker report the correct side across a retry', async ({ browser }) => {
     const sender = await (await browser.newContext()).newPage();
     const receiver = await (await browser.newContext()).newPage();

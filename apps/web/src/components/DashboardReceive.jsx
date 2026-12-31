@@ -14,7 +14,7 @@ function formatBytes(bytes) {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 }
 
-export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd }) {
+export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd, onTextManifest, onSessionChange }) {
   const { t } = useTranslation();
   const [code, setCode] = useState(null);
   const [receiverState, setReceiverState] = useState('CONNECTING');
@@ -36,6 +36,11 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
   const peerManagerRef = useRef(null);
   const receiverSinkRef = useRef(null);
   const receiverStateRef = useRef(receiverState);
+
+  useEffect(() => {
+    onSessionChange?.(['MATCHED', 'AWAITING_ACCEPT', 'TRANSFERRING', 'TEXT_ACTIVE'].includes(receiverState));
+    onTextManifest?.(manifest?.mode === 'text');
+  }, [receiverState, manifest, onSessionChange, onTextManifest]);
 
   const updateReceiverState = (newState) => {
     receiverStateRef.current = newState;

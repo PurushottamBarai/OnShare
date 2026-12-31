@@ -25,6 +25,12 @@ describe('Home Screen & Shared UI Components (UI Brief sections 3 & 4.1)', () =>
     expect(screen.getByRole('link', { name: /text/i })).toBeDefined();
   });
 
+  it('mounts only the active dashboard tab', () => {
+    const { container } = render(<MemoryRouter initialEntries={['/send']}><Home /></MemoryRouter>);
+    expect(screen.queryByTestId('receive-code')).toBeNull();
+    expect(container.querySelector('textarea')).toBeNull();
+  });
+
   it('describes the receiver-generated code flow in the landing steps', () => {
     render(
       <MemoryRouter>

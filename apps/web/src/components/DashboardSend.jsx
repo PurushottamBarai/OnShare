@@ -19,7 +19,7 @@ function formatBytes(bytes) {
 export const MAX_SINGLE_FILE_BYTES = APP_CONFIG.limits.maxSingleFileBytes;
 export const MAX_ZIP_TOTAL_BYTES = APP_CONFIG.limits.maxZipTotalBytes;
 
-export default function DashboardSend() {
+export default function DashboardSend({ onSessionChange }) {
   const { t } = useTranslation();
   const [files, setFiles] = useState([]);
   const [validity, setValidity] = useState(30);
@@ -42,6 +42,10 @@ export default function DashboardSend() {
   const filesRef = useRef(files);
 
   const offersRef = useRef(new Map());
+
+  useEffect(() => {
+    onSessionChange?.(files.length > 0 || Boolean(broadcastCode) || receivers.some(r => r.status !== 'done'));
+  }, [files.length, broadcastCode, receivers, onSessionChange]);
 
   const prepareOffer = (receiverId, selection) => {
     const snapshot = Object.freeze([...selection]);

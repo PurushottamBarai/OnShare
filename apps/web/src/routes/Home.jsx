@@ -56,9 +56,13 @@ function useTypewriter(phrases, { typingSpeed = 75, deletingSpeed = 35, pauseTim
   return displayText || '\u00A0';
 }
 
-export default function Home() {
+export default function Home({ onSessionChange }) {
   const { t } = useTranslation();
   const textSessionRef = useRef(null);
+  const [receiving, setReceiving] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sharingText, setSharingText] = useState(false);
+  const [textOffer, setTextOffer] = useState(false);
   const location = useLocation();
 
   const typingPhrases = useMemo(() => [
@@ -72,10 +76,15 @@ export default function Home() {
   const dynamicText = useTypewriter(typingPhrases);
   
   const activeTab = location.pathname === '/receive' ? 'receive' : 
-                    location.pathname === '/text' ? 'text' : 'send';
+                    location.pathname === '/text' ? 'text' :
+                    ['/', '/send'].includes(location.pathname) ? 'send' : null;
   
   const navigate = useNavigate();
   
+  useEffect(() => {
+    onSessionChange?.(sending || receiving || sharingText);
+  }, [onSessionChange, sending, receiving, sharingText]);
+
   const handleTextSessionActive = (peerManager) => {
     if (textSessionRef.current) {
       textSessionRef.current.connectReceiverPeer(peerManager);
@@ -122,20 +131,28 @@ export default function Home() {
 
           <div className="w-full bg-bg-surface border border-border-subtle rounded-xl shadow-2xl overflow-hidden flex flex-col">
             <div className="flex flex-col relative transition-all duration-300">
-              <div className={`p-6 sm:p-8 flex flex-col ${activeTab === 'send' ? 'block' : 'hidden'}`}>
-                <DashboardSend />
-              </div>
+              {(activeTab === 'send' || sending) && (
+                <div className={activeTab === 'send' ? 'p-6 sm:p-8 flex flex-col' : 'hidden'}>
+                  <DashboardSend onSessionChange={setSending} />
+                </div>
+              )}
               
-              <div className={`p-6 sm:p-8 flex flex-col bg-bg-base/30 ${activeTab === 'receive' ? 'block' : 'hidden'}`}>
-                <DashboardReceive
-                  onTextSessionActive={handleTextSessionActive}
-                  onTextSessionEnd={lost => textSessionRef.current?.disconnectReceiver(lost)}
-                />
-              </div>
+              {(activeTab === 'receive' || receiving) && (
+                <div className={`p-6 sm:p-8 flex flex-col bg-bg-base/30 ${activeTab === 'receive' ? '' : 'hidden'}`}>
+                  <DashboardReceive
+                    onTextSessionActive={handleTextSessionActive}
+                    onTextSessionEnd={lost => textSessionRef.current?.disconnectReceiver(lost)}
+                    onSessionChange={setReceiving}
+                    onTextManifest={setTextOffer}
+                  />
+                </div>
+              )}
               
-              <div className={`p-6 sm:p-8 flex flex-col ${activeTab === 'text' ? 'block' : 'hidden'}`}>
-                <DashboardText ref={textSessionRef} />
-              </div>
+              {(activeTab === 'text' || sharingText || (receiving && textOffer)) && (
+                <div className={`p-6 sm:p-8 flex flex-col ${activeTab === 'text' ? '' : 'hidden'}`}>
+                  <DashboardText ref={textSessionRef} onSessionChange={setSharingText} />
+                </div>
+              )}
             </div>
           </div>
         </div>

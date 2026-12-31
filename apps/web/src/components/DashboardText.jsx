@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { setTransferStatus } from '../utils/transferState.js';
 import { APP_CONFIG } from '../config.js';
 
-const DashboardText = forwardRef((props, ref) => {
+const DashboardText = forwardRef(({ onSessionChange }, ref) => {
   const { t } = useTranslation();
   const [text, setText] = useState('');
   const [canEdit, setCanEdit] = useState(true);
@@ -29,6 +29,10 @@ const DashboardText = forwardRef((props, ref) => {
   const peerManagersRef = useRef(new Map());
   const textSessionRef = useRef(null);
   const textareaRef = useRef(null);
+
+  useEffect(() => {
+    onSessionChange?.(text.length > 0 || Boolean(broadcastCode) || receivers.length > 0 || mode === 'receiver');
+  }, [text.length, broadcastCode, receivers, mode, onSessionChange]);
 
   const startLocalDocument = () => {
     setText('');

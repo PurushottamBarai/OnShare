@@ -250,6 +250,7 @@ export default function App() {
   };
 
   const isDashboardRoute = ["/", "/send", "/receive", "/text"].includes(location.pathname);
+  const [hasSession, setHasSession] = useState(false);
 
   return (
     <div className="min-h-screen flex flex-col bg-bg-base text-text-primary transition-colors duration-150">
@@ -464,14 +465,13 @@ export default function App() {
       </header>
 
       <main id="main-content" tabIndex={-1} className="flex-1 w-full mx-auto relative focus:outline-none">
-        <div className={isDashboardRoute ? "block w-full" : "hidden"}>
-          <Suspense fallback={<LoadingFallback />}>
-            <Home />
-          </Suspense>
-        </div>
-
-        {!isDashboardRoute && (
-          <Suspense fallback={<LoadingFallback />}>
+        <Suspense fallback={<LoadingFallback />}>
+          {(isDashboardRoute || hasSession) && (
+            <div hidden={!isDashboardRoute} className="w-full">
+              <Home onSessionChange={setHasSession} />
+            </div>
+          )}
+          {!isDashboardRoute && (
             <Routes>
               <Route path="/about" element={<About />} />
               <Route path="/about-us" element={<About />} />
@@ -483,8 +483,8 @@ export default function App() {
               <Route path="/components" element={<ComponentsShowcase />} />
               <Route path="*" element={<Home />} />
             </Routes>
-          </Suspense>
-        )}
+          )}
+        </Suspense>
       </main>
 
       <footer className="border-t border-border-subtle bg-bg-surface px-4 sm:px-8 md:px-16 lg:px-28 py-6 text-helper text-text-secondary mt-auto">
