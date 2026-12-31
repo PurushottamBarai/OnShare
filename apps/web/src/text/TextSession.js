@@ -29,10 +29,7 @@ export class TextSession {
     this.resetId = 0;
     this.initDocument();
 
-    if (typeof window !== 'undefined') {
-      window.__activeTextSessions = window.__activeTextSessions || new Set();
-      window.__activeTextSessions.add(this);
-    }
+    if (import.meta.env.DEV) globalThis.__activeTextSessions?.add(this);
   }
 
   initDocument(snapshot) {
@@ -438,9 +435,7 @@ export class TextSession {
   }
 
   destroy() {
-    if (typeof window !== 'undefined' && window.__activeTextSessions) {
-      window.__activeTextSessions.delete(this);
-    }
+    if (import.meta.env.DEV) globalThis.__activeTextSessions?.delete(this);
     this.ydoc.destroy();
     for (const id of this.peers.keys()) this.removePeer(id);
   }

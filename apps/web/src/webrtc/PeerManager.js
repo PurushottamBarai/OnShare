@@ -64,10 +64,7 @@ export class PeerManager {
     this.manifestRequestAttempts = 0;
     this.hasReceivedManifest = false;
 
-    if (typeof window !== 'undefined') {
-      window.__activePeerManagers = window.__activePeerManagers || new Set();
-      window.__activePeerManagers.add(this);
-    }
+    if (import.meta.env.DEV) globalThis.__activePeerManagers?.add(this);
   }
 
   isTerminated() {
@@ -173,9 +170,7 @@ export class PeerManager {
       control.onclose = finish;
       timer = setTimeout(finish, 1500);
     } else finish();
-    if (typeof window !== 'undefined' && window.__activePeerManagers) {
-      window.__activePeerManagers.delete(this);
-    }
+    if (import.meta.env.DEV) globalThis.__activePeerManagers?.delete(this);
   }
 
   scheduleRecovery(reason, delayOverride = null) {

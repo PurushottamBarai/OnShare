@@ -1,20 +1,24 @@
+function initializeBrowser(workerIndex) {
+  window.__TEST_WORKER_INDEX__ = workerIndex;
+  window.__activePeerManagers = new Set();
+  window.__activeTextSessions = new Set();
+  // Headless Chromium cancels native pickers. Exercise the browser download
+  // path here. Disk writes and cancellation have dedicated sink tests.
+  delete window.showSaveFilePicker;
+  try {
+    localStorage.setItem('onshare-consent', 'accepted');
+  } catch {
+    // Some contexts disable storage.
+  }
+}
+
 export async function setupWorkerContext({ browser, context, request }, testInfo) {
   const workerIndex = testInfo != null ? String(testInfo.workerIndex) : (process.env.TEST_WORKER_INDEX || '0');
   process.env.TEST_WORKER_INDEX = workerIndex;
 
   if (context) {
     try {
-      await context.addInitScript((idx) => {
-        window.__TEST_WORKER_INDEX__ = idx;
-        // Headless Chromium cancels native pickers. Exercise the browser download
-        // path explicitly. Disk writes and cancellation have dedicated sink tests.
-        delete window.showSaveFilePicker;
-        try {
-          localStorage.setItem('onshare-consent', 'accepted');
-        } catch {
-          // Ignore localStorage access errors
-        }
-      }, workerIndex);
+      await context.addInitScript(initializeBrowser, workerIndex);
     } catch {
       // Ignore init script failure
     }
@@ -32,17 +36,7 @@ export async function setupWorkerContext({ browser, context, request }, testInfo
         },
       };
       const ctx = await originalNewContext(merged);
-      await ctx.addInitScript((idx) => {
-        window.__TEST_WORKER_INDEX__ = idx;
-        // Headless Chromium cancels native pickers. Exercise the browser download
-        // path explicitly. Disk writes and cancellation have dedicated sink tests.
-        delete window.showSaveFilePicker;
-        try {
-          localStorage.setItem('onshare-consent', 'accepted');
-        } catch {
-          // Ignore localStorage access errors
-        }
-      }, currentWorkerIndex);
+      await ctx.addInitScript(initializeBrowser, currentWorkerIndex);
       return ctx;
     };
   }

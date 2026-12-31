@@ -72,15 +72,7 @@ export class SignalingClient {
   }
 
   getWorkerIndex() {
-    if (typeof window !== 'undefined') {
-      return (
-        window.__TEST_WORKER_INDEX__ ||
-        new URLSearchParams(window.location.search).get('workerIndex') ||
-        (document.cookie.match(/(?:^|;\s*)test_worker_index=([^;]+)/)?.[1]) ||
-        ''
-      );
-    }
-    return '';
+    return import.meta.env.DEV ? globalThis.__TEST_WORKER_INDEX__ || '' : '';
   }
 
   connectReceiver(options = {}) {
