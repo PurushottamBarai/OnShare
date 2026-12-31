@@ -3,8 +3,7 @@ import { createLogger } from '../logger.js';
 import { SERVICE_CONFIG } from '../constants.js';
 
 const log = createLogger('FeedbackApi');
-const { app } = SERVICE_CONFIG;
-const maxBodyBytes = 16 * 1024;
+const { app, resources } = SERVICE_CONFIG;
 const attempts = new Map();
 let cleanup;
 
@@ -19,16 +18,16 @@ function sweep() {
 
 function allowFeedback(ip, now) {
   if (!cleanup) {
-    cleanup = setInterval(sweep, 60000);
+    cleanup = setInterval(sweep, resources.sweepIntervalMs);
     cleanup.unref?.();
   }
-  if (!attempts.has(ip) && attempts.size >= 10000) return false;
+  if (!attempts.has(ip) && attempts.size >= resources.maxEntries) return false;
   let entry = attempts.get(ip);
   if (!entry || entry.until <= now) {
     entry = { count: 0, until: now + SERVICE_CONFIG.rateLimit.windowMs };
     attempts.set(ip, entry);
   }
-  return ++entry.count <= 5;
+  return ++entry.count <= app.feedbackMaxAttempts;
 }
 
 export function handleFeedback(req, res, url) {
@@ -46,7 +45,7 @@ export function handleFeedback(req, res, url) {
     req.resume();
     return true;
   }
-  if (Number(req.headers['content-length']) > maxBodyBytes) {
+  if (Number(req.headers['content-length']) > app.feedbackMaxBytes) {
     reply(413, 'Request too large');
     req.resume();
     return true;
@@ -56,7 +55,7 @@ export function handleFeedback(req, res, url) {
   req.on('error', () => reply(400, 'Incomplete request'));
   req.on('data', chunk => {
     bytes += chunk.length;
-    if (bytes > maxBodyBytes) {
+    if (bytes > app.feedbackMaxBytes) {
       chunks.length = 0;
       reply(413, 'Request too large');
     } else chunks.push(chunk);
@@ -93,7 +92,7 @@ export function handleFeedback(req, res, url) {
             method: 'POST',
             headers: { Authorization: 'Bearer ' + resendKey, 'Content-Type': 'application/json' },
             body: payload,
-            signal: AbortSignal.timeout(10000),
+            signal: AbortSignal.timeout(app.feedbackTimeoutMs),
           });
           await response.body?.cancel();
           if (!response.ok) return reply(502, 'Delivery failed');

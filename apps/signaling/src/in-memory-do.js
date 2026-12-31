@@ -1,5 +1,9 @@
+import { SERVICE_CONFIG } from './constants.js';
+
+const { resources } = SERVICE_CONFIG;
+
 export class InMemoryDONamespace {
-  constructor(ClassConstructor, env, limit = 10000) {
+  constructor(ClassConstructor, env, limit = resources.maxEntries) {
     this.ClassConstructor = ClassConstructor;
     this.limit = limit;
     this.instances = new Map();
@@ -47,7 +51,7 @@ export class InMemoryDONamespace {
         return { fetch: async () => Response.json({ error: 'Service busy' }, { status: 503 }) };
       }
       if (!this.timer) {
-        this.timer = setInterval(() => this.sweep(), 60000);
+        this.timer = setInterval(() => this.sweep(), resources.sweepIntervalMs);
         this.timer.unref?.();
       }
       const state = { id, storage: new Map() };

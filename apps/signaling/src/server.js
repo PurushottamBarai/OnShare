@@ -11,12 +11,13 @@ import { handleWorkerRequest } from './http/worker.js';
 import { attachWebSocketServer } from './http/websocket.js';
 
 const log = createLogger('SignalingServer');
+const defaultPort = 8787;
 
 /**
  * Node.js Standalone Signaling Server (TRD Section 5.2 fallback)
  * Runs the exact same Durable Object logic in-memory with the ws library.
  */
-export function createServer(port = 8787) {
+export function createServer(port = defaultPort) {
   const env = createRuntimeEnv();
   const handleStaticFiles = createStaticHandler({ distDir: DIST_DIR });
 
@@ -68,7 +69,7 @@ export function createServer(port = 8787) {
 
 // Auto-run when executed directly
 if (process.argv[1]?.endsWith('server.js')) {
-  const PORT = process.env.PORT || 8787;
+  const PORT = process.env.PORT || defaultPort;
   createServer(PORT).then(() => {
     log.info(`OnShare standalone signaling service running on http://localhost:${PORT}`);
   });

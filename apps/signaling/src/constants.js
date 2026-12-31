@@ -11,7 +11,14 @@ function deepFreeze(value) {
 }
 
 export const SERVICE_CONFIG = deepFreeze({
+  resources: {
+    maxEntries: 10000,
+    sweepIntervalMs: MINUTE_MS,
+  },
   app: {
+    feedbackMaxBytes: 16 * 1024,
+    feedbackMaxAttempts: 5,
+    feedbackTimeoutMs: 10000,
     codeAllocationAttempts: 5,
     feedbackNameMaxLength: 100,
     feedbackMessageMaxLength: 2000,
