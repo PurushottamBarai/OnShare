@@ -49,7 +49,8 @@ export function createStaticHandler({ distDir }) {
         const ext = path.extname(file).toLowerCase();
         res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
         if (url.pathname === '/sitemap.xml') res.setHeader('Content-Disposition', 'inline');
-        const cache = ['.html', '.xml', '.txt'].includes(ext) ? 'no-cache' : 'public, max-age=31536000, immutable';
+        const hashed = /^\/assets\/[^/]+-[\w-]{8}\.[\w]+$/.test(url.pathname);
+        const cache = hashed ? 'public, max-age=31536000, immutable' : 'no-cache';
         res.setHeader('Cache-Control', cache);
         if (req.method === 'HEAD') res.end();
         else await pipeline(createReadStream(file), res);

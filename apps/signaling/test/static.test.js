@@ -44,3 +44,10 @@ it('omits HEAD bodies, preserves SPA routes and ignores writes', async () => {
   expect((await request('/receive')).body).toContain('Receive Files');
   expect((await request('/receive', 'POST')).handled).toBe(false);
 });
+
+it('only gives fingerprinted assets an immutable cache lifetime', async () => {
+  for (const file of ['/favicon.svg', '/manifest.json', '/sitemap.xml', '/']) {
+    expect((await request(file)).headers.get('Cache-Control')).toBe('no-cache');
+  }
+  expect((await request('/assets/main-abc12345.js')).headers.get('Cache-Control')).toContain('immutable');
+});
