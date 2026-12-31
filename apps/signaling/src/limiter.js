@@ -37,12 +37,17 @@ export async function rejectionPayload(response) {
   return { code: response.status === 401 ? 'UNAUTHORIZED' : 'BAD_MESSAGE', message: 'Connection rejected' };
 }
 
-export class Limiter {
-  constructor(state, env) {
-    this.state = state;
-    this.env = env;
+function limited(retryAfter, message) {
+  return Response.json({ allowed: false, error: 'RATE_LIMITED', retryAfter, message }, { status: 429 });
+}
 
-    // In-memory sliding windows
+export class Limiter {
+  constructor() {
+    this.reset();
+  }
+
+  reset() {
+    this.lastAccess = Date.now();
     this.broadcastAttempts = [];
     this.failedAttempts = [];
     this.createdCodes = [];
@@ -57,98 +62,56 @@ export class Limiter {
 
   async fetch(request) {
     const url = new URL(request.url);
-    const now = Date.now();
-    this.lastAccess = now;
-
-    // Clean up expired entries (10 min window)
-    const tenMinAgo = now - rateLimit.windowMs;
-    this.failedAttempts = this.failedAttempts.filter(t => t > tenMinAgo);
-    this.createdCodes = this.createdCodes.filter(t => t > tenMinAgo);
-    this.createdSessions = this.createdSessions.filter(t => t > tenMinAgo);
-
-    if (url.pathname === '/check') {
-      const { action } = await readJsonObject(request);
-
-      // Check active lockout
-      if (this.lockedUntil > now) {
-        const retryAfter = Math.ceil((this.lockedUntil - now) / 1000);
-        return Response.json({
-          allowed: false,
-          error: 'RATE_LIMITED',
-          retryAfter,
-        }, { status: 429 });
-      }
-
-      // Check failed attempts (max 200 per 10 min)
-      if (this.failedAttempts.length >= rateLimit.maxFailures) {
-        this.applyLockout(now);
-        const retryAfter = Math.ceil((this.lockedUntil - now) / 1000);
-        return Response.json({
-          allowed: false,
-          error: 'RATE_LIMITED',
-          retryAfter,
-        }, { status: 429 });
-      }
-
-      // Check creation quotas (max 3000 per 10 min)
-      if (action === 'create_code' && this.createdCodes.length >= rateLimit.maxCreationsPerWindow) {
-        return Response.json({
-          allowed: false,
-          error: 'RATE_LIMITED',
-          message: 'Code creation rate limit exceeded',
-          retryAfter: rateLimit.quotaRetryAfterSeconds,
-        }, { status: 429 });
-      }
-
-      if (action === 'create_session' && this.createdSessions.length >= rateLimit.maxCreationsPerWindow) {
-        return Response.json({
-          allowed: false,
-          error: 'RATE_LIMITED',
-          message: 'Session creation rate limit exceeded',
-          retryAfter: rateLimit.quotaRetryAfterSeconds,
-        }, { status: 429 });
-      }
-
-      if (action === 'join_broadcast') {
-        this.broadcastAttempts = this.broadcastAttempts.filter(t => t > tenMinAgo);
-        if (this.broadcastAttempts.length >= rateLimit.maxBroadcastAttempts) {
-          return Response.json({ error: 'RATE_LIMITED' }, { status: 429 });
-        }
-        this.broadcastAttempts.push(now);
-      }
-
-      // Charge the same turn that checks the quota, before another request can run.
-      if (action === 'create_code') this.createdCodes.push(now);
-      if (action === 'create_session') this.createdSessions.push(now);
-      return Response.json({ allowed: true });
+    if (url.pathname === '/reset') {
+      this.reset();
+      return Response.json({ success: true });
+    }
+    if (!['/check', '/record'].includes(url.pathname)) {
+      return new Response('Not Found', { status: 404 });
     }
 
+    // Do not yield between checking and charging the sliding window.
+    const body = await readJsonObject(request);
+    const now = Date.now();
+    this.lastAccess = now;
+    const cutoff = now - rateLimit.windowMs;
+    this.failedAttempts = this.failedAttempts.filter(t => t > cutoff);
+
     if (url.pathname === '/record') {
-      const { type } = await readJsonObject(request);
-      if (type === 'failure') {
+      if (body.type === 'failure' && this.lockedUntil <= now) {
         this.failedAttempts.push(now);
-        if (this.failedAttempts.length >= rateLimit.maxFailures) {
-          this.applyLockout(now);
-        }
-      } else if (type === 'create_code') {
-        this.createdCodes.push(now);
-      } else if (type === 'create_session') {
-        this.createdSessions.push(now);
+        if (this.failedAttempts.length >= rateLimit.maxFailures) this.applyLockout(now);
       }
       return Response.json({ success: true, count: this.failedAttempts.length });
     }
+    return this.check(body.action, now, cutoff);
+  }
 
-    if (url.pathname === '/reset') {
-      this.broadcastAttempts = [];
-      this.failedAttempts = [];
-      this.createdCodes = [];
-      this.createdSessions = [];
-      this.lockedUntil = 0;
-      this.lockoutCount = 0;
-      return Response.json({ success: true });
+  check(action, now, cutoff) {
+    if (this.lockedUntil <= now && this.failedAttempts.length >= rateLimit.maxFailures) {
+      this.applyLockout(now);
     }
-
-    return new Response('Not Found', { status: 404 });
+    if (this.lockedUntil > now) {
+      return limited(Math.ceil((this.lockedUntil - now) / 1000));
+    }
+    if (action === 'join_broadcast') {
+      this.broadcastAttempts = this.broadcastAttempts.filter(t => t > cutoff);
+      if (this.broadcastAttempts.length >= rateLimit.maxBroadcastAttempts) {
+        return limited(Math.ceil((this.broadcastAttempts[0] - cutoff) / 1000));
+      }
+      this.broadcastAttempts.push(now);
+    }
+    if (action === 'create_code' || action === 'create_session') {
+      const code = action === 'create_code';
+      const key = code ? 'createdCodes' : 'createdSessions';
+      this[key] = this[key].filter(t => t > cutoff);
+      if (this[key].length >= rateLimit.maxCreationsPerWindow) {
+        const label = code ? 'Code' : 'Session';
+        return limited(rateLimit.quotaRetryAfterSeconds, label + ' creation rate limit exceeded');
+      }
+      this[key].push(now);
+    }
+    return Response.json({ allowed: true });
   }
 
   applyLockout(now) {
