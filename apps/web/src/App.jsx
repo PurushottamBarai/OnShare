@@ -140,6 +140,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#111018" : "#6941E6");
     if (theme === "light") {
       document.documentElement.classList.add("light");
       document.documentElement.classList.remove("dark");
@@ -277,6 +278,7 @@ export default function App() {
         <div className="flex items-center gap-3 sm:gap-6">
           <nav
             id="primary-navigation"
+            data-dashboard={isDashboardRoute}
             className={`${isMobileMenuOpen ? "absolute top-full left-0 w-full flex flex-col bg-bg-surface border-b border-border-subtle shadow-md px-6 py-6 space-y-4 z-40" : "hidden md:flex items-center md:space-x-5 lg:space-x-8"} text-base font-medium`}
           >
             <Link

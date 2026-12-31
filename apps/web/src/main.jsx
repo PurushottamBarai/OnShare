@@ -5,6 +5,9 @@ import App from './App.jsx';
 import './index.css';
 import './i18n';
 
+const font = document.getElementById('inter-font');
+if (font) font.media = 'all';
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>

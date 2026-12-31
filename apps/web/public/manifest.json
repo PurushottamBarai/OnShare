@@ -4,8 +4,8 @@
   "description": "Direct browser file & live text sharing via WebRTC",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#1A1D23",
-  "theme_color": "#1A1D23",
+  "background_color": "#F7F7FC",
+  "theme_color": "#6941E6",
   "icons": [
     {
       "src": "/icon-192.png",

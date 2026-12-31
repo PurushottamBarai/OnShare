@@ -33,6 +33,14 @@ test.describe('Route shell placeholder rendering', () => {
 });
 
 test.describe('Home Screen & Theme Verification', () => {
+  test('shows a receive code and static heading on narrow screens', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.goto('/receive');
+    await expect(page.getByTestId('receive-code')).toHaveText(/[0-9]{3} [0-9]{3}/, { timeout: 15000 });
+    await expect(page.locator('h1')).toContainText('Share files and text');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  });
+
   test('renders tabbed interface for send, receive, and text modes, and supports mobile layout', async ({ page }) => {
     // Desktop Viewport
     await page.setViewportSize({ width: 1024, height: 768 });

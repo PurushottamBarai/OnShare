@@ -1,60 +1,9 @@
-import React, { useRef, useState, useEffect, useMemo } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import DashboardSend from '../components/DashboardSend.jsx';
 import DashboardReceive from '../components/DashboardReceive.jsx';
 import DashboardText from '../components/DashboardText.jsx';
-
-function useTypewriter(phrases, { typingSpeed = 75, deletingSpeed = 35, pauseTime = 2200, pauseBeforeNext = 350 } = {}) {
-  const [displayText, setDisplayText] = useState(phrases[0] || '');
-  const [phraseIndex, setPhraseIndex] = useState(0);
-  const [isDeleting, setIsDeleting] = useState(false);
-
-  const phrasesKey = phrases.join('|');
-
-  useEffect(() => {
-    setDisplayText(phrases[0] || '');
-    setPhraseIndex(0);
-    setIsDeleting(false);
-  }, [phrasesKey, phrases]);
-
-  useEffect(() => {
-    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setDisplayText(phrases[phraseIndex % phrases.length] || '');
-      return;
-    }
-
-    const currentPhrase = phrases[phraseIndex % phrases.length] || '';
-    let timer;
-
-    if (!isDeleting) {
-      if (displayText.length < currentPhrase.length) {
-        timer = setTimeout(() => {
-          setDisplayText(currentPhrase.slice(0, displayText.length + 1));
-        }, typingSpeed);
-      } else {
-        timer = setTimeout(() => {
-          setIsDeleting(true);
-        }, pauseTime);
-      }
-    } else {
-      if (displayText.length > 0) {
-        timer = setTimeout(() => {
-          setDisplayText(currentPhrase.slice(0, displayText.length - 1));
-        }, deletingSpeed);
-      } else {
-        timer = setTimeout(() => {
-          setIsDeleting(false);
-          setPhraseIndex((prev) => (prev + 1) % phrases.length);
-        }, pauseBeforeNext);
-      }
-    }
-
-    return () => clearTimeout(timer);
-  }, [displayText, isDeleting, phraseIndex, phrases, typingSpeed, deletingSpeed, pauseTime, pauseBeforeNext]);
-
-  return displayText || '\u00A0';
-}
 
 export default function Home({ onSessionChange }) {
   const { t } = useTranslation();
@@ -65,16 +14,6 @@ export default function Home({ onSessionChange }) {
   const [textOffer, setTextOffer] = useState(false);
   const location = useLocation();
 
-  const typingPhrases = useMemo(() => [
-    t('landing.typing1', 'File & Live Text'),
-    t('landing.typing2', 'High-Speed File'),
-    t('landing.typing3', 'Real-Time Text'),
-    t('landing.typing4', 'Large Video & Photo'),
-    t('landing.typing5', 'Direct P2P'),
-  ], [t]);
-
-  const dynamicText = useTypewriter(typingPhrases);
-  
   const activeTab = location.pathname === '/receive' ? 'receive' : 
                     location.pathname === '/text' ? 'text' :
                     ['/', '/send'].includes(location.pathname) ? 'send' : null;
@@ -99,15 +38,14 @@ export default function Home({ onSessionChange }) {
   };
 
   return (
-    <div data-testid="route-dashboard" className="w-full flex flex-col items-center">
-      <section className="relative w-full px-4 sm:px-8 md:px-16 lg:px-28 py-8 sm:py-12 lg:py-14 flex flex-col lg:flex-row items-center justify-start gap-10 sm:gap-12 lg:gap-14 xl:gap-20 2xl:gap-24">
-        <div className="w-full max-w-[480px] flex flex-col gap-4 shrink-0 order-1 lg:order-1">
-          <div className="flex bg-bg-surface/60 backdrop-blur-0 rounded-xl border border-gray-100 dark:border-border-subtle/30 shadow-[0_8px_32px_rgba(0,0,0,0.08)] overflow-hidden font-medium text-sm w-fit self-center">
+    <div data-testid="route-dashboard" className="dashboard-page w-full flex flex-col items-center">
+      <section className="share-hero">
+        <div className="share-card">
+          <nav className="share-tabs" aria-label={t('dashboard.sharingTools', 'Sharing tools')}>
             <Link 
               to="/send"
               onClick={scrollToTop}
               aria-current={activeTab === 'send' ? 'page' : undefined}
-              className={`px-6 py-2.5 transition-all duration-300 cursor-pointer ${activeTab === 'send' ? 'bg-accent-primary text-bg-base font-semibold shadow-md scale-105 rounded-xl' : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated/40'}`}
             >
               {t('nav.send')}
             </Link>
@@ -115,7 +53,6 @@ export default function Home({ onSessionChange }) {
               to="/receive"
               onClick={scrollToTop}
               aria-current={activeTab === 'receive' ? 'page' : undefined}
-              className={`px-6 py-2.5 transition-all duration-300 cursor-pointer ${activeTab === 'receive' ? 'bg-accent-primary text-bg-base font-semibold shadow-md scale-105 rounded-xl' : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated/40'}`}
             >
               {t('nav.receive')}
             </Link>
@@ -123,22 +60,21 @@ export default function Home({ onSessionChange }) {
               to="/text"
               onClick={scrollToTop}
               aria-current={activeTab === 'text' ? 'page' : undefined}
-              className={`px-6 py-2.5 transition-all duration-300 cursor-pointer ${activeTab === 'text' ? 'bg-accent-primary text-bg-base font-semibold shadow-md scale-105 rounded-xl' : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated/40'}`}
             >
               {t('nav.textLive')}
             </Link>
-          </div>
+          </nav>
 
-          <div className="w-full bg-bg-surface border border-border-subtle rounded-xl shadow-2xl overflow-hidden flex flex-col">
+          <div>
             <div className="flex flex-col relative transition-all duration-300">
               {(activeTab === 'send' || sending) && (
-                <div className={activeTab === 'send' ? 'p-6 sm:p-8 flex flex-col' : 'hidden'}>
+                <div className={activeTab === 'send' ? 'share-panel p-5 sm:p-7 flex flex-col' : 'hidden'}>
                   <DashboardSend onSessionChange={setSending} />
                 </div>
               )}
               
               {(activeTab === 'receive' || receiving) && (
-                <div className={`p-6 sm:p-8 flex flex-col bg-bg-base/30 ${activeTab === 'receive' ? '' : 'hidden'}`}>
+                <div className={`share-panel p-5 sm:p-7 flex flex-col ${activeTab === 'receive' ? '' : 'hidden'}`}>
                   <DashboardReceive
                     onTextSessionActive={handleTextSessionActive}
                     onTextSessionEnd={lost => textSessionRef.current?.disconnectReceiver(lost)}
@@ -149,7 +85,7 @@ export default function Home({ onSessionChange }) {
               )}
               
               {(activeTab === 'text' || sharingText || (receiving && textOffer)) && (
-                <div className={`p-6 sm:p-8 flex flex-col ${activeTab === 'text' ? '' : 'hidden'}`}>
+                <div className={`share-panel p-5 sm:p-7 flex flex-col ${activeTab === 'text' ? '' : 'hidden'}`}>
                   <DashboardText ref={textSessionRef} onSessionChange={setSharingText} />
                 </div>
               )}
@@ -157,27 +93,18 @@ export default function Home({ onSessionChange }) {
           </div>
         </div>
 
-        <div className="w-full lg:flex-1 flex flex-col items-center lg:items-start text-center lg:text-left space-y-6 max-w-xl xl:max-w-2xl self-center order-2 lg:order-2 py-2">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-accent-primary/10 text-accent-primary border border-accent-primary/20 shadow-xs">
-            <span className="w-2 h-2 rounded-full bg-accent-primary animate-pulse" />
-            <span>{t('landing.heroBadge', '100% Peer-to-Peer • Zero Cloud Storage')}</span>
+        <div className="share-intro">
+          <div className="share-security">
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
+              <path d="M12 2 3.5 5.5v6C3.5 17 9 20.5 12 22c3-1.5 8.5-5 8.5-10.5v-6zM8.5 12l2.5 2.5 5-5" />
+            </svg>
+            {t('landing.heroBadge', 'Encrypted peer-to-peer sharing')}
           </div>
-
-          <h1 className="text-3xl sm:text-4xl xl:text-5xl font-extrabold text-text-primary tracking-tight leading-[1.16]">
-            {t('landing.heroTitlePrefix', 'Direct Browser-to-Browser')} <br className="hidden sm:inline" />
-            <span className="text-accent-primary">
-              {dynamicText}
-              <span
-                className="inline-block w-[2.5px] sm:w-[3.5px] h-[0.85em] bg-accent-primary ml-1.5 align-baseline animate-cursor-blink"
-                aria-hidden="true"
-              />
-            </span>{' '}
-            {t('landing.heroTitleSuffix', 'Sharing')}
+          <h1>
+            {t('landing.heroTitlePrefix', 'Share files and text')}{' '}
+            <span>{t('landing.heroTitleSuffix', 'directly. Instantly.')}</span>
           </h1>
-
-          <p className="text-base sm:text-lg text-text-secondary leading-relaxed">
-            {t('landing.heroDesc', 'Transfer files of any size directly between smartphones, tablets, and computers using end-to-end encrypted WebRTC. No registration, no app downloads, and zero intermediate server storage.')}
-          </p>
+          <p>{t('landing.heroDesc', 'Send files up to 40 GB between devices. No sign-up, app downloads, or cloud storage.')}</p>
         </div>
       </section>
 

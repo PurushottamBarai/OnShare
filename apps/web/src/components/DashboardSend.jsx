@@ -389,22 +389,20 @@ export default function DashboardSend({ onSessionChange }) {
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      {isDragging && (
-        <div className="absolute inset-0 -m-8 bg-bg-base/60 backdrop-blur-sm z-10 rounded-xl transition-all duration-300 pointer-events-none" />
-      )}
 
-      <div className={`flex justify-between items-center px-1 relative ${isDragging ? 'z-0 opacity-50' : 'z-20'}`}>
+      <div className={`share-toolbar flex justify-between items-center px-1 relative ${isDragging ? 'z-0 opacity-50' : 'z-20'}`}>
         <div className="flex items-center gap-2 font-bold uppercase text-text-primary text-sm tracking-wide">
           <svg className="w-5 h-5 text-text-secondary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
           </svg>
-          <span>{t('nav.send')}</span>
+          <span>{t('dashboard.sendFiles', 'Send files')}</span>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-text-secondary select-none">
-            {t('dashboard.broadcastMode', 'Broadcast Mode')}
-          </span>
+          <details className="broadcast-help">
+            <summary>{t('dashboard.broadcastMode', 'Broadcast Mode')} <span aria-hidden="true">?</span></summary>
+            <p>{t('dashboard.broadcastHint', 'Turn on broadcast to generate one code for multiple receivers. Share it only with people you trust.')}</p>
+          </details>
           <button
             type="button"
             role="switch"
@@ -428,7 +426,6 @@ export default function DashboardSend({ onSessionChange }) {
           </button>
         </div>
 
-        <span className="text-xs text-text-secondary font-medium">Max 40GB</span>
       </div>
 
       {notices.map(({ id, reason }) => (
@@ -473,23 +470,18 @@ export default function DashboardSend({ onSessionChange }) {
             fileInputRef.current?.click();
           }
         }}
-        className={`w-full ${files.length > 0 ? 'h-16' : 'h-48'} rounded-xl border-2 flex flex-col items-center justify-center transition-all duration-300 cursor-pointer relative z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary ${
-          isDragging 
-            ? 'border-solid border-accent-primary bg-accent-primary/10 scale-[1.02] shadow-[0_0_30px_rgba(245,158,11,0.2)]' 
-            : 'border-dashed border-border-subtle hover:border-accent-primary bg-bg-surface shadow-sm'
-        }`}
+        className={['drop-area', files.length && 'compact', isDragging && 'dragging'].filter(Boolean).join(' ')}
       >
         {files.length === 0 ? (
           <>
-            <div className={`w-10 h-10 rounded-full flex items-center justify-center mb-3 transition-colors duration-300 ${isDragging ? 'bg-accent-primary text-bg-base shadow-[0_0_15px_rgba(245,158,11,0.5)]' : 'bg-bg-elevated text-text-secondary'}`}>
+            <div className="upload-icon">
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
               </svg>
             </div>
-            <p className={`font-semibold text-sm transition-colors duration-300 ${isDragging ? 'text-accent-primary' : 'text-text-primary'}`}>
-              {isDragging ? t('dashboard.orDropFilesHere') : t('dashboard.addFiles')}
-            </p>
-            <p className="text-xs text-text-secondary mt-1">Direct peer transfer link</p>
+            <strong className="text-lg font-semibold">{t('dashboard.orDropFilesHere')}</strong>
+            <span className="text-accent-primary text-sm font-semibold mt-1">{t('dashboard.addFiles')}</span>
+            <span className="text-text-secondary text-[13px] mt-2">{t('dashboard.fileLimit', 'Up to 40 GB per file · 4 GB for ZIPs')}</span>
           </>
         ) : (
           <div className="flex items-center gap-2">
@@ -665,7 +657,7 @@ export default function DashboardSend({ onSessionChange }) {
               onClick={handleStartBroadcast}
               className="w-full py-2.5 px-4 rounded bg-accent-primary hover:bg-accent-hover text-bg-base font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm"
             >
-              <span>Send</span>
+              <span>{t('dashboard.generateCode', 'Generate sharing code')}</span>
               <svg className="w-4 h-4 transform rotate-90" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
               </svg>
@@ -673,6 +665,7 @@ export default function DashboardSend({ onSessionChange }) {
           )
         ) : (
           <form onSubmit={handleAddReceiver} className="flex flex-col w-full">
+              <span className="text-[13px] font-medium text-text-secondary mb-2">{t('dashboard.enterReceiveCode')}</span>
             <div className="flex w-full">
               <input
                 type="text"
@@ -692,6 +685,7 @@ export default function DashboardSend({ onSessionChange }) {
                 disabled={codeEntry.length !== 6 || lockoutSeconds > 0}
                 className="px-4 py-2.5 rounded-r border border-l-0 border-accent-primary bg-accent-primary hover:bg-accent-hover disabled:opacity-50 text-bg-base flex items-center justify-center transition-colors cursor-pointer"
               >
+                <span className="mr-2 font-semibold">{t('nav.send')}</span>
                 <svg className="w-4 h-4 transform rotate-90 -ml-0.5 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
                 </svg>

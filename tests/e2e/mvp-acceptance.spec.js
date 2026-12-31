@@ -88,7 +88,7 @@ test.describe('PRD Section 12: MVP Acceptance Criteria', () => {
     }
 
     // Verify sender shows 3 receivers in list
-    await expect(senderPage.locator('text=Receiver').first()).toBeVisible({ timeout: 10000 });
+    await expect(senderPage.getByText(/^Receiver [(].{4}[)]$/)).toHaveCount(3, { timeout: 10000 });
 
     // Each of the 3 receivers sees incoming manifest with 2 files and accepts
     for (let i = 0; i < 3; i++) {

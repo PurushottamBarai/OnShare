@@ -4,7 +4,7 @@ export const SEO_CONFIG = {
   routes: {
     '/': {
       title: 'OnShare – Direct P2P Browser File & Live Text Sharing',
-      description: 'Transfer files of any size and share live text directly between browsers using encrypted WebRTC. Fast, private, zero-install, and no cloud storage.',
+      description: 'Transfer files up to 40 GB and share live text directly between browsers using encrypted WebRTC. Fast, private, zero-install, and no cloud storage.',
       canonical: 'https://onshare.me/'
     },
     '/send': {

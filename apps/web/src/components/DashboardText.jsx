@@ -290,7 +290,7 @@ const DashboardText = forwardRef(({ onSessionChange }, ref) => {
 
   return (
     <div className="flex flex-col h-full space-y-6">
-      <div className="flex justify-between items-center px-1">
+      <div className="share-toolbar flex justify-between items-center px-1">
         <div className="flex items-center gap-2 font-bold uppercase text-text-primary text-sm tracking-wide">
           <svg className="w-5 h-5 text-text-secondary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h7" />
@@ -300,9 +300,10 @@ const DashboardText = forwardRef(({ onSessionChange }, ref) => {
 
         {mode === 'sender' && (
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-text-secondary select-none">
-              {t('dashboard.broadcastMode', 'Broadcast Mode')}
-            </span>
+            <details className="broadcast-help">
+              <summary>{t('dashboard.broadcastMode', 'Broadcast Mode')} <span aria-hidden="true">?</span></summary>
+              <p>{t('dashboard.broadcastHint', 'Turn on broadcast to generate one code for multiple receivers. Share it only with people you trust.')}</p>
+            </details>
             <button
               type="button"
               role="switch"
@@ -476,7 +477,7 @@ const DashboardText = forwardRef(({ onSessionChange }, ref) => {
                 onClick={handleStartBroadcast}
                 className="w-full py-2.5 px-4 rounded bg-accent-primary hover:bg-accent-hover text-bg-base font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm"
               >
-                <span>Send</span>
+                <span>{t('dashboard.generateCode', 'Generate sharing code')}</span>
                 <svg className="w-4 h-4 transform rotate-90" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
                 </svg>
@@ -484,6 +485,7 @@ const DashboardText = forwardRef(({ onSessionChange }, ref) => {
             )
           ) : (
             <form onSubmit={handleAddReceiver} className="flex flex-col w-full">
+              <span className="text-[13px] font-medium text-text-secondary mb-2">{t('dashboard.enterReceiveCode')}</span>
               <div className="flex w-full">
                 <input
                   type="text"
@@ -503,6 +505,7 @@ const DashboardText = forwardRef(({ onSessionChange }, ref) => {
                   disabled={codeEntry.length !== 6 || lockoutSeconds > 0}
                   className="px-4 py-2.5 rounded-r border border-l-0 border-accent-primary bg-accent-primary hover:bg-accent-hover disabled:opacity-50 text-bg-base flex items-center justify-center transition-colors cursor-pointer"
                 >
+                  <span className="mr-2 font-semibold">{t('nav.send')}</span>
                   <svg className="w-4 h-4 transform rotate-90 -ml-0.5 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
                   </svg>

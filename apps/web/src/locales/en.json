@@ -2,7 +2,7 @@
   "nav": {
     "send": "Send",
     "receive": "Receive",
-    "textLive": "Text Live",
+    "textLive": "Live Text",
     "about": "About",
     "contact": "Contact"
   },
@@ -36,7 +36,7 @@
   "home": {
     "title": "Send Files",
     "receiveTitle": "Receive Files",
-    "textTitle": "Text Live"
+    "textTitle": "Live Text"
   },
   "common": {
     "loading": "Loading...",
@@ -55,12 +55,16 @@
     "youDeclined": "You declined the transfer.",
     "receiverDeclined": "The receiver declined the transfer.",
     "retry": "Retry",
-    "addFiles": "Add Files",
+    "sendFiles": "Send files",
+    "broadcastHint": "Turn on broadcast to generate one code for multiple receivers. Share it only with people you trust.",
+    "fileLimit": "Up to 40 GB per file · 4 GB for ZIPs",
+    "generateCode": "Generate sharing code",
+    "addFiles": "Browse files",
     "noFilesAdded": "No files added.",
-    "orDropFilesHere": "or Drop Files Here",
+    "orDropFilesHere": "Drop files here",
     "codeValidity": "Expiry",
     "receiverCode": "Receiver Code",
-    "enterReceiveCode": "Enter 6-digit receive code",
+    "enterReceiveCode": "Enter the code from the receiving device",
     "yourDeviceName": "Your device name:",
     "yourReceiveCode": "Your Receive Code",
     "waitingForSender": "Waiting for sender...",
@@ -77,8 +81,8 @@
     "textLimitNotice": "Maximum text limit reached (500,000 characters). For larger documents, please use the Send Files tab (up to 40GB).",
     "liveNotepad": "Live Notepad",
     "broadcastMode": "Broadcast Mode",
-    "enterSenderCode": "Enter code from sender",
-    "yourDirectCode": "Your direct receive code",
+    "enterSenderCode": "Have a broadcast code?",
+    "yourDirectCode": "Share this code with the sender",
     "orSenderConnects": "or",
     "selectFilesFirst": "Please select at least one file to send",
     "enterTextFirst": "Please enter some text to send",
@@ -185,15 +189,10 @@
     "p5": "You can ask to access, correct or delete personal data we hold, such as form messages, or withdraw consent at any time through the Contact page. OnShare is designed to align with the GDPR and India's DPDP Act."
   },
   "landing": {
-    "heroBadge": "100% Peer-to-Peer • Zero Cloud Storage",
-    "heroTitlePrefix": "Direct Browser-to-Browser",
-    "typing1": "File & Live Text",
-    "typing2": "High-Speed File",
-    "typing3": "Real-Time Text",
-    "typing4": "Large Video & Photo",
-    "typing5": "Direct P2P",
-    "heroTitleSuffix": "Sharing",
-    "heroDesc": "Transfer files of any size directly between smartphones, tablets, and computers using end-to-end encrypted WebRTC. No registration, no app downloads, and zero intermediate server storage.",
+    "heroBadge": "Encrypted peer-to-peer sharing",
+    "heroTitlePrefix": "Share files and text",
+    "heroTitleSuffix": "directly. Instantly.",
+    "heroDesc": "Send files up to 40 GB between devices. No sign-up, app downloads, or cloud storage.",
     "howItWorksTitle": "How Peer-to-Peer File Transfer Works",
     "howItWorksSubtitle": "OnShare replaces slow cloud uploads with direct browser-to-browser channels. Data streams privately between sender and receiver in three simple steps.",
     "step1Title": "Generate a Receive Code",
@@ -231,6 +230,6 @@
     "faq6Q": "What happens if multiple files or folders are selected?",
     "faq6A": "When you select multiple files, OnShare automatically bundles and streams them as an uncompressed ZIP archive on the fly using fflate. The receiver receives a single organized .zip file with all folder hierarchies preserved.",
     "faq7Q": "How does live collaborative text sharing work?",
-    "faq7A": "Under the Text Live tab, OnShare provides a zero-install real-time scratchpad powered by Yjs Conflict-Free Replicated Data Types (CRDTs). You can share meeting notes, code snippets, links, and passwords directly across devices with live bidirectional character synchronization."
+    "faq7A": "Under the Live Text tab, OnShare provides a zero-install real-time scratchpad powered by Yjs Conflict-Free Replicated Data Types (CRDTs). You can share meeting notes, code snippets, links, and passwords directly across devices with live bidirectional character synchronization."
   }
 }

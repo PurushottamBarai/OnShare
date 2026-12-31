@@ -104,7 +104,7 @@ describe('Home Screen & Shared UI Components (UI Brief sections 3 & 4.1)', () =>
   });
 
   describe('DashboardSend Capacity Limits', () => {
-    it('displays Max 40GB badge and exports capacity limits', async () => {
+    it('displays single-file and ZIP limits and exports capacity limits', async () => {
       const { default: DashboardSend, MAX_SINGLE_FILE_BYTES, MAX_ZIP_TOTAL_BYTES } = await import('../src/components/DashboardSend.jsx');
       expect(MAX_SINGLE_FILE_BYTES).toBe(40 * 1024 * 1024 * 1024);
       expect(MAX_ZIP_TOTAL_BYTES).toBe(4 * 1024 * 1024 * 1024);
@@ -114,13 +114,13 @@ describe('Home Screen & Shared UI Components (UI Brief sections 3 & 4.1)', () =>
           <DashboardSend />
         </MemoryRouter>
       );
-      expect(screen.getByText('Max 40GB')).toBeDefined();
+      expect(screen.getByText('Up to 40 GB per file · 4 GB for ZIPs')).toBeDefined();
       expect(screen.getByText('Broadcast Mode')).toBeDefined();
     });
   });
 
   describe('Broadcast Mode UI', () => {
-    it('renders Broadcast Mode switch in DashboardSend and switches to Send button', async () => {
+    it('renders Broadcast Mode switch in DashboardSend and switches to code generation', async () => {
       const { default: DashboardSend } = await import('../src/components/DashboardSend.jsx');
       const { fireEvent } = await import('@testing-library/react');
       render(
@@ -135,8 +135,8 @@ describe('Home Screen & Shared UI Components (UI Brief sections 3 & 4.1)', () =>
       // Click broadcast toggle
       fireEvent.click(toggle);
 
-      // Now "Send" button with send icon is rendered instead of code entry input
-      const sendBtn = screen.getByRole('button', { name: /send/i });
+      // Broadcast mode creates a code instead of asking for one.
+      const sendBtn = screen.getByRole('button', { name: /generate sharing code/i });
       expect(sendBtn).toBeDefined();
     });
 
@@ -148,16 +148,16 @@ describe('Home Screen & Shared UI Components (UI Brief sections 3 & 4.1)', () =>
         </MemoryRouter>
       );
 
-      // Top: Enter code from sender
-      expect(screen.getByText('Enter code from sender')).toBeDefined();
+      // Broadcast: Have a broadcast code?
+      expect(screen.getByText('Have a broadcast code?')).toBeDefined();
       expect(screen.getByPlaceholderText('Enter the code')).toBeDefined();
       expect(screen.getByRole('button', { name: /receive/i })).toBeDefined();
 
       // Divider
       expect(screen.getByText('or')).toBeDefined();
 
-      // Bottom: Direct receive code card
-      expect(screen.getByText('Your direct receive code')).toBeDefined();
+      // Direct: Direct receive code card
+      expect(screen.getByText('Share this code with the sender')).toBeDefined();
     });
   });
 });
