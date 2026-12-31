@@ -39,8 +39,9 @@
   },
   "landing": {
     "heroBadge": "100% Peer-to-Peer • Zero Archiviazione Cloud",
-    "heroTitlePrefix": "File e Testo in Tempo Reale",
-    "heroTitleSuffix": "Direttamente da Browser a Browser",
+    "heroTitlePrefix": "Direttamente da Browser a Browser",
+    "heroPhrases": ["File e Testo in Tempo Reale","File ad Alta Velocità","Testo Collaborativo","Grandi Video e Foto","P2P Diretto"],
+    "heroTitleSuffix": "Condivisione",
     "heroDesc": "Condividi file e messaggi istantaneamente e in modo sicuro senza registrazione",
     "howItWorksTitle": "Come Funziona il Trasferimento Peer-to-Peer",
     "howItWorksSubtitle": "OnShare sostituisce i lenti caricamenti su cloud con canali diretti da browser a browser. I dati viaggiano privatamente in tre semplici passaggi.",

@@ -114,10 +114,6 @@ button {
   ::view-transition-new(root) {
     animation: none !important;
   }
-  .animate-cursor-blink {
-    animation: none !important;
-    opacity: 1 !important;
-  }
 }
 
 .brand-logo {
@@ -180,15 +176,30 @@ button {
 .share-card [role=switch][aria-checked=false] { background: var(--text-secondary); }
 .share-card [role=switch] > span { background: var(--bg-surface); }
 .dashboard-page :is(h1, h2, h3, p) { overflow-wrap: anywhere; }
+.share-intro { container-type: inline-size; }
 .share-intro h1 {
   margin: 20px 0 16px;
   font-size: clamp(2.15rem, 3.65vw, 3rem);
+  font-size: clamp(1.5rem, 7.45cqi, 3rem);
   line-height: 1.13;
   letter-spacing: -.045em;
   font-weight: 700;
   text-wrap: balance;
 }
-.share-intro h1 span { display: block; color: var(--accent-primary); }
+.hero-rotation { display: grid; grid-template-columns: minmax(0, 1fr); }
+.hero-rotation > span { grid-area: 1 / 1; }
+.hero-rotation [data-phrase]::before { content: attr(data-phrase); }
+.hero-rotation [data-suffix]::after { content: " " attr(data-suffix); }
+.hero-phrase { color: var(--accent-primary); }
+@media (prefers-reduced-motion: no-preference) {
+  .hero-phrase::after {
+    content: "";
+    border-inline-end: .06em solid;
+    margin-inline-start: .06em;
+    animation: hero-blink 1s steps(2, jump-none) infinite;
+  }
+}
+@keyframes hero-blink { to { opacity: 0; } }
 .share-intro p { max-width: 44ch; font-size: 17px; line-height: 1.7; text-wrap: pretty; color: var(--text-secondary); }
 .share-security {
   display: inline-flex;
@@ -254,5 +265,4 @@ button {
   .share-card form button[type=submit] { padding-inline: 12px; }
   .share-card button { white-space: normal; overflow-wrap: anywhere; }
   .share-toolbar > div { flex-wrap: wrap; }
-  .share-intro h1 { font-size: clamp(26px, 8vw, 33px); }
 }

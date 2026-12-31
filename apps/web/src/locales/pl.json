@@ -39,8 +39,9 @@
   },
   "landing": {
     "heroBadge": "100% Peer-to-Peer • Zero Przechowywania w Chmurze",
-    "heroTitlePrefix": "Pliki i Tekst na Żywo",
-    "heroTitleSuffix": "Bezpośrednio z Przeglądarki do Przeglądarki",
+    "heroTitlePrefix": "Bezpośrednio z Przeglądarki do Przeglądarki",
+    "heroPhrases": ["Pliki i Tekst na Żywo","Pliki z Pełną Prędkością","Tekst w Czasie Rzeczywistym","Wielkie Wideo i Zdjęcia","Bezpośrednie P2P"],
+    "heroTitleSuffix": "Udostępnianie",
     "heroDesc": "Udostępniaj pliki i tekst natychmiast i bezpiecznie bez rejestracji",
     "howItWorksTitle": "Jak Działa Przesyłanie Peer-to-Peer",
     "howItWorksSubtitle": "OnShare zastępuje wolne wysyłanie do chmury bezpośrednim strumieniowaniem w trzech prostych krokach.",

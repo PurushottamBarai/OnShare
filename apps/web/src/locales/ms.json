@@ -39,8 +39,9 @@
   },
   "landing": {
     "heroBadge": "100% Rakan ke Rakan • Sifar Storan Awan",
-    "heroTitlePrefix": "Fail & Teks Langsung",
-    "heroTitleSuffix": "Terus dari Pelayar ke Pelayar",
+    "heroTitlePrefix": "Terus dari Pelayar ke Pelayar",
+    "heroPhrases": ["Fail & Teks Langsung","Fail Berkelajuan Tinggi","Teks Masa Nyata","Video & Foto Besar","P2P Terus"],
+    "heroTitleSuffix": "Perkongsian",
     "heroDesc": "Kongsi fail dan teks dengan serta-merta dan selamat tanpa pendaftaran",
     "howItWorksTitle": "Bagaimana Pemindahan Fail P2P Berfungsi",
     "howItWorksSubtitle": "OnShare menggantikan muat naik awan yang perlahan dengan saluran terus antara pelayar dalam tiga langkah mudah.",

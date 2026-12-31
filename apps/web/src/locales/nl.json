@@ -39,8 +39,9 @@
   },
   "landing": {
     "heroBadge": "100% Peer-to-Peer • Nul Cloudopslag",
-    "heroTitlePrefix": "Bestanden & Live Tekst",
-    "heroTitleSuffix": "Rechtstreeks van Browser naar Browser",
+    "heroTitlePrefix": "Rechtstreeks van Browser naar Browser",
+    "heroPhrases": ["Bestanden & Live Tekst","Bestanden op Topsnelheid","Realtime Tekst","Grote Video's & Foto's","Direct P2P"],
+    "heroTitleSuffix": "Delen",
     "heroDesc": "Deel bestanden en tekst direct en veilig zonder aanmelding",
     "howItWorksTitle": "Hoe Peer-to-Peer Bestandsoverdracht Werkt",
     "howItWorksSubtitle": "OnShare vervangt trage clouduploads door directe browserkanalen in drie eenvoudige stappen.",

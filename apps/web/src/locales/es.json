@@ -39,8 +39,9 @@
   },
   "landing": {
     "heroBadge": "100% Punto a Punto • Cero Almacenamiento en la Nube",
-    "heroTitlePrefix": "Archivos y Texto en Vivo",
-    "heroTitleSuffix": "Directo de Navegador a Navegador",
+    "heroTitlePrefix": "Directo de Navegador a Navegador",
+    "heroPhrases": ["Archivos y Texto en Vivo","Archivos a Alta Velocidad","Texto en Tiempo Real","Fotos y Videos Grandes","P2P Directo"],
+    "heroTitleSuffix": "Compartir",
     "heroDesc": "Comparte archivos y texto de forma instantánea y segura sin registrarte",
     "howItWorksTitle": "Cómo Funciona la Transferencia Punto a Punto",
     "howItWorksSubtitle": "OnShare reemplaza las lentas cargas a la nube con canales directos entre navegadores. Los datos fluyen de forma privada entre el remitente y el receptor en tres sencillos pasos.",

@@ -39,8 +39,9 @@
   },
   "landing": {
     "heroBadge": "100% Peer-to-Peer • Tanpa Penyimpanan Cloud",
-    "heroTitlePrefix": "File & Teks Langsung",
-    "heroTitleSuffix": "Langsung dari Browser ke Browser",
+    "heroTitlePrefix": "Langsung dari Browser ke Browser",
+    "heroPhrases": ["File & Teks Langsung","File Kecepatan Tinggi","Teks Waktu Nyata","Video & Foto Berukuran Besar","P2P Langsung"],
+    "heroTitleSuffix": "Berbagi",
     "heroDesc": "Bagikan file dan teks secara instan dan aman tanpa mendaftar",
     "howItWorksTitle": "Cara Kerja Transfer File Peer-to-Peer",
     "howItWorksSubtitle": "OnShare menggantikan unggahan cloud yang lambat dengan koneksi langsung antar browser dalam tiga langkah mudah.",

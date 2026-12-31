@@ -60,12 +60,26 @@ test.describe('Home Screen & Theme Verification', () => {
     await expect(nav).toBeHidden();
   });
 
-  test('shows a receive code and static heading on narrow screens', async ({ page }) => {
+  test('shows a receive code and accessible heading on narrow screens', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 720 });
     await page.goto('/receive');
     await expect(page.getByTestId('receive-code')).toHaveText(/[0-9]{3} [0-9]{3}/, { timeout: 15000 });
-    await expect(page.locator('h1')).toContainText('Share files and text');
+    await expect(page.locator('h1')).toHaveAccessibleName('Direct Browser-to-Browser File & Live Text Sharing');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  });
+
+  test('rotates hero phrases without shifting the description and respects reduced motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/');
+    const phrase = page.locator('.hero-phrase:visible').last();
+    const description = page.locator('.share-intro p');
+    await expect(phrase).toHaveText('File & Live Text');
+    await page.evaluate(() => document.fonts.ready);
+    const start = await description.boundingBox();
+    await expect(phrase).toHaveText('High-Speed File', { timeout: 8500 });
+    expect((await description.boundingBox()).y).toBeCloseTo(start.y, 0);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(phrase).toHaveText('File & Live Text');
   });
 
   test('renders tabbed interface for send, receive, and text modes, and supports mobile layout', async ({ page }) => {

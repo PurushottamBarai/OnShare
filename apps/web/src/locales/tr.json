@@ -39,8 +39,9 @@
   },
   "landing": {
     "heroBadge": "%100 Eşler Arası • Sıfır Bulut Depolama",
-    "heroTitlePrefix": "Dosyalar ve Canlı Metin",
-    "heroTitleSuffix": "Doğrudan Tarayıcıdan Tarayıcıya",
+    "heroTitlePrefix": "Doğrudan Tarayıcıdan Tarayıcıya",
+    "heroPhrases": ["Dosyalar ve Canlı Metin","Yüksek Hızlı Dosyalar","Gerçek Zamanlı Metin","Büyük Videolar ve Fotoğraflar","Doğrudan P2P"],
+    "heroTitleSuffix": "Paylaşım",
     "heroDesc": "Dosyaları ve metinleri anında ve güvenli bir şekilde kaydolmadan paylaşın",
     "howItWorksTitle": "Eşler Arası Dosya Aktarımı Nasıl Çalışır?",
     "howItWorksSubtitle": "OnShare, yavaş bulut yüklemelerini üç basit adımda doğrudan tarayıcılar arası kanallarla değiştirir.",

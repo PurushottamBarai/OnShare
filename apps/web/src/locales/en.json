@@ -190,8 +190,9 @@
   },
   "landing": {
     "heroBadge": "Encrypted peer-to-peer sharing",
-    "heroTitlePrefix": "Share files and text",
-    "heroTitleSuffix": "directly. Instantly.",
+    "heroTitlePrefix": "Direct Browser-to-Browser",
+    "heroPhrases": ["File & Live Text","High-Speed File","Real-Time Text","Large Video & Photo","Direct P2P"],
+    "heroTitleSuffix": "Sharing",
     "heroDesc": "Send files up to 40 GB between devices. No sign-up, app downloads, or cloud storage.",
     "howItWorksTitle": "How Peer-to-Peer File Transfer Works",
     "howItWorksSubtitle": "OnShare replaces slow cloud uploads with direct browser-to-browser channels. Data streams privately between sender and receiver in three simple steps.",

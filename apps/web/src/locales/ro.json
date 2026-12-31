@@ -39,8 +39,9 @@
   },
   "landing": {
     "heroBadge": "100% Peer-to-Peer • Zero Stocare în Cloud",
-    "heroTitlePrefix": "Fișiere și Text în Timp Real",
-    "heroTitleSuffix": "Direct din Browser în Browser",
+    "heroTitlePrefix": "Direct din Browser în Browser",
+    "heroPhrases": ["Fișiere și Text în Timp Real","Fișiere la Viteză Maximă","Text Colaborativ","Video și Poze Mari","P2P Direct"],
+    "heroTitleSuffix": "Partajare",
     "heroDesc": "Partajați fișiere și text instantaneu și în siguranță fără înscriere",
     "howItWorksTitle": "Cum Funcționează Transferul Peer-to-Peer",
     "howItWorksSubtitle": "OnShare înlocuiește încărcările lente în cloud cu conexiuni directe între browsere în trei pași simpli.",

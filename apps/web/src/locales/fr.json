@@ -131,8 +131,9 @@
   },
   "landing": {
     "heroBadge": "100% Peer-to-Peer • Zéro Stockage Cloud",
-    "heroTitlePrefix": "Fichiers et Texte en Direct",
-    "heroTitleSuffix": "Directement de Navigateur à Navigateur",
+    "heroTitlePrefix": "Directement de Navigateur à Navigateur",
+    "heroPhrases": ["Fichiers et Texte en Direct","Fichiers à Grande Vitesse","Texte en Temps Réel","Photos et Vidéos Lourdes","P2P Direct"],
+    "heroTitleSuffix": "Partage",
     "heroDesc": "Partagez des fichiers et des textes instantanément et en toute sécurité sans inscription",
     "howItWorksTitle": "Comment Fonctionne le Transfert Peer-to-Peer",
     "howItWorksSubtitle": "OnShare remplace les téléversements lents sur le cloud par des canaux directs entre navigateurs. Les données transitent en toute confidentialité en trois étapes simples.",

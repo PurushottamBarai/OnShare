@@ -39,8 +39,9 @@
   },
   "landing": {
     "heroBadge": "100% Peer-to-Peer • Walang Cloud Storage",
-    "heroTitlePrefix": "Mga File at Live na Teksto",
-    "heroTitleSuffix": "Direkta mula sa Browser patungo sa Browser",
+    "heroTitlePrefix": "Direkta mula sa Browser patungo sa Browser",
+    "heroPhrases": ["Mga File at Live na Teksto","Mabilis na mga File","Real-Time na Teksto","Malalaking Video at Larawan","Direktang P2P"],
+    "heroTitleSuffix": "Pagbabahagi",
     "heroDesc": "Magbahagi ng mga file at teksto nang mabilis at ligtas nang walang pag-sign up",
     "howItWorksTitle": "Paano Gumagana ang Peer-to-Peer File Transfer",
     "howItWorksSubtitle": "Pinalitan ng OnShare ang mabagal na cloud upload ng direktang koneksyon sa pagitan ng mga browser sa tatlong simpleng hakbang.",

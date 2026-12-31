@@ -131,8 +131,9 @@
   },
   "landing": {
     "heroBadge": "100% 点对点 • 零云端存储",
-    "heroTitlePrefix": "文件与实时文本",
-    "heroTitleSuffix": "直接在浏览器与浏览器之间",
+    "heroTitlePrefix": "直接在浏览器与浏览器之间",
+    "heroPhrases": ["文件与实时文本","高速大文件","实时协同文本","大型视频与照片","直接 P2P"],
+    "heroTitleSuffix": "安全共享",
     "heroDesc": "无需注册即可即时且安全地共享文件和文本",
     "howItWorksTitle": "点对点文件传输如何运作",
     "howItWorksSubtitle": "OnShare 告别缓慢的云盘上传，通过直接的浏览器通道传输数据，只需简单三步。",
