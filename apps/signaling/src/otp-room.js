@@ -1,5 +1,5 @@
 import { parseAndValidateMessage, ERROR_CODES } from '@onshare/protocol';
-import { sendWsMessage, createWebSocketResponse, lookup } from './utils.js';
+import { namespacedKey, sendWsMessage, createWebSocketResponse, lookup } from './utils.js';
 import { createLogger } from './logger.js';
 import { SERVICE_CONFIG } from './constants.js';
 
@@ -324,8 +324,7 @@ export class OtpRoom {
               sendWsMessage(serverWs, 'error', { code: ERROR_CODES.RATE_LIMITED, message: 'Too many attempts' }, msg.id);
               break;
             }
-            const namespace = this.workerNamespace || 'default';
-            const otpKey = namespace !== 'default' ? `${namespace}:${targetCode}` : targetCode;
+            const otpKey = namespacedKey(targetCode, this.workerNamespace);
             const targetOtpStub = lookup(this.env.OTP_ROOM, otpKey);
 
             if (!targetOtpStub) {

@@ -1,5 +1,5 @@
 import { parseAndValidateMessage, ERROR_CODES } from '@onshare/protocol';
-import { sendWsMessage, createWebSocketResponse, allocateCode, lookup } from './utils.js';
+import { sendWsMessage, createWebSocketResponse, allocateCode, namespacedKey, lookup } from './utils.js';
 import { generateIceServers } from './turn.js';
 import { createLogger } from './logger.js';
 import { MINUTE_MS, SERVICE_CONFIG } from './constants.js';
@@ -406,9 +406,7 @@ export class Session {
   async consumeDirect(code, msgId, now, sender) {
     const iceServers = await generateIceServers(this.sessionId, this.env);
     if (this.senderSocket !== sender || this.sessionState !== 'ACTIVE' || Date.now() >= this.joiningExpiresAt) return;
-    const otpKey = this.workerNamespace && this.workerNamespace !== 'default'
-      ? `${this.workerNamespace}:${code}`
-      : code;
+    const otpKey = namespacedKey(code, this.workerNamespace);
     const otpStub = lookup(this.env.OTP_ROOM, otpKey);
 
     const consumeResponse = otpStub ? await otpStub.fetch(new Request('http://internal/consume', {
@@ -618,8 +616,7 @@ export class Session {
   }
 
   async retireBroadcast(code) {
-    const namespace = this.workerNamespace || 'default';
-    const key = namespace === 'default' ? code : namespace + ':' + code;
+    const key = namespacedKey(code, this.workerNamespace);
     try {
       const room = lookup(this.env.OTP_ROOM, key);
       await room?.fetch(new Request('http://internal/expire', { method: 'POST', headers: { 'x-owner': this.sessionId } }));

@@ -6,7 +6,7 @@
 import { OtpRoom } from './otp-room.js';
 import { Session } from './session.js';
 import { Limiter } from './limiter.js';
-import { allocateCode, hashAddress, getClientIp, lookup } from './utils.js';
+import { allocateCode, namespacedKey, hashAddress, getClientIp, lookup } from './utils.js';
 import { createLogger } from './logger.js';
 
 const log = createLogger('SignalingWorker');
@@ -14,14 +14,6 @@ const log = createLogger('SignalingWorker');
 function getWorkerNamespace(request, url, env) {
   if (env.NODE_ENV !== 'test') return 'default';
   return request.headers.get('x-test-worker-index') || url.searchParams.get('workerIndex') || 'default';
-}
-
-function getOtpKey(code, namespace) {
-  return namespace && namespace !== 'default' ? `${namespace}:${code}` : code;
-}
-
-function getLimiterKey(ipHash, namespace) {
-  return namespace && namespace !== 'default' ? `${namespace}:${ipHash}` : ipHash;
 }
 
 export { OtpRoom, Session, Limiter };
@@ -52,7 +44,7 @@ export default {
           return new Response('Missing code', { status: 400 });
         }
         const namespace = getWorkerNamespace(request, url, env);
-        const otpKey = getOtpKey(code, namespace);
+        const otpKey = namespacedKey(code, namespace);
         const otpStub = lookup(env.OTP_ROOM, otpKey);
         if (!otpStub) return new Response('Not found', { status: 404 });
         return otpStub.fetch(new Request('http://internal/expire'));
@@ -77,7 +69,7 @@ export default {
         // Network address rate limit check (TRD 4.2)
         const ip = getClientIp(request, ctx);
         const ipHash = await hashAddress(ip);
-        const limiterKey = getLimiterKey(ipHash, namespace);
+        const limiterKey = namespacedKey(ipHash, namespace);
 
         if (env?.LIMITER) {
           const limiterStub = env.LIMITER.get(env.LIMITER.idFromName(limiterKey));
@@ -99,7 +91,7 @@ export default {
         targetUrl.searchParams.set('workerNamespace', namespace);
         targetUrl.searchParams.set('limiterKey', limiterKey);
         if (resumeToken && /^\d{6}$/.test(resumeCode)) {
-          const room = lookup(env.OTP_ROOM, getOtpKey(resumeCode, namespace));
+          const room = lookup(env.OTP_ROOM, namespacedKey(resumeCode, namespace));
           if (room) {
             targetUrl.searchParams.set('code', resumeCode);
             const response = await room.fetch(new Request(targetUrl, request));
@@ -133,7 +125,7 @@ export default {
         if (!isReconnect && env?.LIMITER) {
           const ip = getClientIp(request, ctx);
           const ipHash = await hashAddress(ip);
-          const limiterKey = getLimiterKey(ipHash, namespace);
+          const limiterKey = namespacedKey(ipHash, namespace);
           const limiterStub = env.LIMITER.get(env.LIMITER.idFromName(limiterKey));
           const checkRes = await limiterStub.fetch(new Request('http://internal/check', {
             method: 'POST',

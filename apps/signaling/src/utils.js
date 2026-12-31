@@ -84,6 +84,10 @@ export function createWebSocketResponse(clientWebSocket) {
 }
 
 
+export function namespacedKey(value, namespace) {
+  return namespace && namespace !== 'default' ? namespace + ':' + value : value;
+}
+
 export function lookup(namespace, name) {
   const id = namespace.idFromName(name);
   return namespace.lookup ? namespace.lookup(id) : namespace.get(id);
@@ -92,7 +96,7 @@ export function lookup(namespace, name) {
 export async function allocateCode(rooms, namespace, claim) {
   for (let i = 0; i < SERVICE_CONFIG.app.codeAllocationAttempts; i++) {
     const code = generate6DigitCode();
-    const key = namespace === 'default' ? code : namespace + ':' + code;
+    const key = namespacedKey(code, namespace);
     const response = await claim(rooms.get(rooms.idFromName(key)), code);
     if (response.status !== 409) return { code, response };
   }
