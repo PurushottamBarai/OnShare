@@ -11,13 +11,12 @@ const log = createLogger('Session');
 const { session } = SERVICE_CONFIG;
 
 /**
- * Session Durable Object (TRD Section 4.3, 4.4, 5.1)
+ * Session Durable Object
  * Holds sender socket and joined receiver sockets.
  * Relays SDP/ICE, manages caps, enforces session rate limits and timers.
  */
 export class Session {
-  constructor(state, env) {
-    this.state = state;
+  constructor(_state, env) {
     this.env = env;
 
     this.sessionId = null;
@@ -30,16 +29,13 @@ export class Session {
     this.cancelledJoins = new Map();
     this.pendingDirect = 0;
 
-    // Session-level failed code attempts: max 5 per minute (TRD section 4.2)
     this.failedCodeAttempts = [];
     this.sessionLockoutUntil = 0;
 
-    // Caps
-    this.maxReceivers = session.maxReceivers; // Default cap 10, hard cap 20 (TRD 4.2)
-    this.maxBroadcastReceivers = session.maxBroadcastReceivers; // Broadcast max 50 receivers
+    this.maxReceivers = session.maxReceivers;
+    this.maxBroadcastReceivers = session.maxBroadcastReceivers;
 
-    // Timers
-    this.validityMinutes = session.defaultValidityMinutes; // Default 60 minutes
+    this.validityMinutes = session.defaultValidityMinutes;
     this.sessionTimeout = null;
     this.senderGraceTimeout = null;
     this.safetyTimeout = null;
@@ -49,7 +45,7 @@ export class Session {
     this.broadcast = new Broadcast(this);
 
     // Buffer for early signaling messages (offers/ICE) arriving before receiver joins socket
-    this.pendingSignals = new Map(); // receiverId -> Array<{ type, payload, id }>
+    this.pendingSignals = new Map();
   }
 
   canJoin(now = Date.now()) {
@@ -63,7 +59,6 @@ export class Session {
   async fetch(request) {
     const url = new URL(request.url);
 
-    // Internal HTTP endpoint: inspect session status (useful for health and tests)
     if (url.pathname === '/status') {
       return Response.json({
         sessionId: this.sessionId,
@@ -74,12 +69,10 @@ export class Session {
       });
     }
 
-    // Internal HTTP endpoint: Broadcast receiver joined via OTP room
     if (url.pathname === '/join-broadcast-receiver') {
       return this.broadcast.registerReceiver(request);
     }
 
-    // WebSocket upgrade
     if (request.headers.get('Upgrade') === 'websocket') {
       return this.handleWebSocketUpgrade(request);
     }
@@ -121,7 +114,6 @@ export class Session {
   async setupSenderSocket(serverWs, sessionId, url) {
     this.limiterKey = url.searchParams.get('limiterKey');
     if (this.sessionId) {
-      // Reconnected successfully
       if (this.senderGraceTimeout) {
         clearTimeout(this.senderGraceTimeout);
         this.senderGraceTimeout = null;
@@ -136,7 +128,6 @@ export class Session {
       this.senderSocket = serverWs;
       this.sessionState = 'ACTIVE';
 
-      // Parse optional validity & mode from query
       const validityParam = Number(url.searchParams.get('validity'));
       if (validityParam && session.validityOptions.includes(validityParam)) {
         this.validityMinutes = validityParam;
@@ -147,7 +138,6 @@ export class Session {
         this.mode = modeParam;
       }
 
-      // Schedule session joining window expiry timer
       if (this.sessionTimeout) clearTimeout(this.sessionTimeout);
       this.sessionTimeout = setTimeout(() => {
         this.handleJoiningTimeout();
@@ -173,7 +163,6 @@ export class Session {
       if (this.senderSocket !== serverWs) return;
       this.senderSocket = null;
       if (this.sessionState !== 'CLOSED') {
-        // Start 60-second grace period for reconnect (TRD section 4.4)
         if (this.senderGraceTimeout) clearTimeout(this.senderGraceTimeout);
         this.senderGraceTimeout = setTimeout(() => {
           if (!this.senderSocket) {
@@ -280,7 +269,6 @@ export class Session {
   async handleAddReceiver(code, msgId) {
     const now = Date.now();
 
-    // 1. Check session state and joining window
     if (!this.canJoin(now)) {
       sendWsMessage(this.senderSocket, 'error', {
         code: ERROR_CODES.SESSION_EXPIRED,
@@ -289,7 +277,6 @@ export class Session {
       return;
     }
 
-    // 2. Check failed code rate limit: max 5 per minute per session (TRD 4.2)
     const oneMinAgo = now - session.failedCodeWindowMs;
     this.failedCodeAttempts = this.failedCodeAttempts.filter(t => t > oneMinAgo);
 
@@ -312,7 +299,6 @@ export class Session {
       return;
     }
 
-    // 3. Check receiver cap: max 10 per session (TRD 4.2)
     if (this.receivers.size + this.pendingDirect >= this.maxReceivers) {
       sendWsMessage(this.senderSocket, 'error', {
         code: ERROR_CODES.SESSION_FULL,
@@ -321,7 +307,6 @@ export class Session {
       return;
     }
 
-    // 4. Contact OtpRoom to consume the code (TRD 5.1)
     if (!this.env?.OTP_ROOM) {
       sendWsMessage(this.senderSocket, 'error', {
         code: ERROR_CODES.OTP_INVALID,
@@ -386,11 +371,9 @@ export class Session {
       return;
     }
 
-    // 5. Code matched! Register receiver in session
     const { receiverId, joinToken } = result;
     this.reserveReceiver(receiverId, joinToken);
 
-    // Notify sender of match with consistent iceServers
     sendWsMessage(this.senderSocket, 'session.receiverMatched', {
       receiverId,
       iceServers,
@@ -409,12 +392,9 @@ export class Session {
   async handleJoiningTimeout() {
     this.isJoiningExpired = true;
 
-    // Expire broadcast room in OTP_ROOM so no new receivers can use code
     await this.broadcast.expire();
 
-    // If there are still active receivers transferring, keep session alive
     if (this.hasActiveReceivers()) {
-      // Set safety backstop timer (120 minutes) to prevent leaks if connections hang
       if (this.safetyTimeout) clearTimeout(this.safetyTimeout);
       this.safetyTimeout = setTimeout(() => {
         this.closeSession('session_expired');
@@ -445,14 +425,12 @@ export class Session {
       this.safetyTimeout = null;
     }
 
-    // Notify sender
     if (this.senderSocket) {
       sendWsMessage(this.senderSocket, 'session.closed', { reason });
       closeSocket(this.senderSocket);
       this.senderSocket = null;
     }
 
-    // Notify all receivers
     for (const [, entry] of this.receivers.entries()) {
       clearTimeout(entry.timer);
       if (entry.socket) {

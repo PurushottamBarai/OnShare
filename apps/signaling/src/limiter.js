@@ -1,5 +1,5 @@
 /**
- * Limiter Durable Object (TRD Section 4.2 & 5.1)
+ * Limiter Durable Object
  * Tracks rate limits and failed attempts per hashed network address
  */
 import { readJsonObject } from './utils.js';

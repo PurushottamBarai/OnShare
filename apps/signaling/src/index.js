@@ -1,6 +1,5 @@
 /**
  * OnShare Signaling Service (Cloudflare Workers + Durable Objects)
- * Plain JavaScript (ES2022+) per TRD Sections 3, 4, 5, 6
  */
 
 import { OtpRoom } from './otp-room.js';
@@ -27,9 +26,7 @@ export default {
       return new Response('Not Found', { status: 404 });
     }
 
-    // Plain switch on the URL path (TRD section 5.1 - no Express)
     switch (url.pathname) {
-      // 1. Health check route
       case '/health': {
         return Response.json({
           status: 'ok',
@@ -38,7 +35,6 @@ export default {
         });
       }
 
-      // Testing helper: expire an active code
       case '/test/expire-code': {
         const code = url.searchParams.get('code');
         if (!code || !env?.OTP_ROOM) {
@@ -51,7 +47,6 @@ export default {
         return otpStub.fetch(new Request('http://internal/expire'));
       }
 
-      // Testing helper: reset rate limiter state
       case '/test/reset-limiter': {
         const namespace = getWorkerNamespace(request, url, env);
         if (env?.LIMITER?.clear) {
@@ -60,19 +55,16 @@ export default {
         return Response.json({ success: true, reset: true, namespace });
       }
 
-      // 2. Receiver WebSocket connection (generates and binds 6-digit code)
       case '/ws/receiver': {
         if (request.headers.get('Upgrade') !== 'websocket') {
           return new Response('Expected WebSocket upgrade', { status: 426 });
         }
 
         const namespace = getWorkerNamespace(request, url, env);
-        // Network address rate limit check (TRD 4.2)
         const limiterKey = await clientKey(request, ctx, namespace);
         const rejection = await checkLimit(env, limiterKey, 'create_code');
         if (rejection) return rejection;
 
-        // Check if client requested resuming an existing active code (e.g. page refresh)
         const resumeCode = url.searchParams.get('resumeCode');
         const resumeToken = url.searchParams.get('resumeToken');
         const targetUrl = new URL(request.url);
@@ -95,7 +87,6 @@ export default {
         return response;
       }
 
-      // 3. Sender WebSocket connection (creates or reclaims session)
       case '/ws/session': {
         if (request.headers.get('Upgrade') !== 'websocket') {
           return new Response('Expected WebSocket upgrade', { status: 426 });
@@ -129,7 +120,6 @@ export default {
         return sessionStub.fetch(new Request(targetUrl.toString(), request));
       }
 
-      // 4. Receiver join WebSocket connection (after match)
       case '/ws/join': {
         if (request.headers.get('Upgrade') !== 'websocket') {
           return new Response('Expected WebSocket upgrade', { status: 426 });

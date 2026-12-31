@@ -6,7 +6,7 @@ const log = createLogger('SignalingUtils');
 let hasLoggedResponseShim = false;
 
 /**
- * Generate 6 decimal digits with cryptographically secure rejection sampling (TRD 4.1)
+ * Generate 6 decimal digits with cryptographically secure rejection sampling
  * Leading zeros allowed ('000000' - '999999').
  */
 export function generate6DigitCode() {
@@ -25,7 +25,7 @@ export function generate6DigitCode() {
 }
 
 /**
- * Hash client IP address with salt (TRD 4.2 & 5.4)
+ * Hash client IP address with salt
  */
 export async function hashAddress(address, salt = 'onshare-salt-v1') {
   const encoder = new TextEncoder();
@@ -76,8 +76,6 @@ export function sendWsMessage(ws, type, payload = {}, id = null) {
   }
 }
 
-
-
 /**
  * Platform-independent WebSocket 101 Switching Protocols response creator
  */
@@ -99,7 +97,6 @@ export function createWebSocketResponse(clientWebSocket) {
     return res;
   }
 }
-
 
 export async function readJsonObject(source) {
   try {

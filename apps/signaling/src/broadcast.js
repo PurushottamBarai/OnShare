@@ -115,7 +115,6 @@ export class Broadcast {
     }
 
     const sender = this.session.senderSocket;
-    // 1. Expire old broadcast code in OTP room so no new receiver can use it
     const revision = this.revision + 1;
     await this.expire();
 

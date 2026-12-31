@@ -14,7 +14,7 @@ const log = createLogger('SignalingServer');
 const defaultPort = 8787;
 
 /**
- * Node.js Standalone Signaling Server (TRD Section 5.2 fallback)
+ * Node.js Standalone Signaling Server
  * Runs the exact same Durable Object logic in-memory with the ws library.
  */
 export function createServer(port = defaultPort) {

@@ -8,24 +8,22 @@ const log = createLogger('OtpRoom');
 const { otp } = SERVICE_CONFIG;
 
 /**
- * OtpRoom Durable Object (TRD Section 4.1 & 5.1)
+ * OtpRoom Durable Object
  * Named by the 6-digit code.
  * Holds the waiting receiver's socket, handles expiry, and coordinates atomic consumption.
  */
 export class OtpRoom {
-  constructor(state, env) {
-    this.state = state;
+  constructor(_state, env) {
     this.env = env;
 
     this.receiverSocket = null;
     this.code = null;
     this.expiresAt = 0;
-    this.roomState = 'IDLE'; // 'IDLE' | 'WAITING' | 'MATCHED' | 'EXPIRED' | 'CANCELLED'
+    this.roomState = 'IDLE';
     this.receiverId = null;
     this.expiryTimeout = null;
     this.disconnectTimeout = null;
 
-    // Broadcast room support
     this.isBroadcast = false;
     this.broadcastSessionId = null;
     this.broadcastIceServers = [];
@@ -76,7 +74,6 @@ export class OtpRoom {
       return Response.json({ success: true, expired: true });
     }
 
-    // 1c. Internal HTTP endpoint: Register broadcast room created by sender
     if (url.pathname === '/register-broadcast') {
       const body = await readJsonObject(request);
       if (!this.claim(body.code)) return new Response(null, { status: 409 });
@@ -89,7 +86,6 @@ export class OtpRoom {
       return Response.json({ success: true });
     }
 
-    // 2. Internal HTTP endpoint: Session consumes code
     if (url.pathname === '/consume' || url.pathname === '/join-broadcast') {
       // Read first so there is no yield between the live checks and MATCHED.
       const broadcast = url.pathname === '/join-broadcast';
@@ -128,7 +124,7 @@ export class OtpRoom {
         });
       }
 
-      if (this.roomState !== 'WAITING' || !this.receiverSocket) {
+      if (!this.receiverSocket) {
         return Response.json({
           success: false,
           error: ERROR_CODES.OTP_INVALID,
@@ -156,7 +152,6 @@ export class OtpRoom {
       const joinToken = crypto.randomUUID();
       const receiverId = this.receiverId || `recv_${crypto.randomUUID().slice(0, 8)}`;
 
-      // Tell the waiting receiver it has matched
       sendWsMessage(this.receiverSocket, 'receiver.matched', {
         sessionId,
         joinToken,
@@ -170,7 +165,6 @@ export class OtpRoom {
       });
     }
 
-    // 3. WebSocket connection for the waiting receiver
     if (request.headers.get('Upgrade') === 'websocket') {
       return this.handleReceiverWebSocket(request);
     }
@@ -208,7 +202,6 @@ export class OtpRoom {
       this.disconnectTimeout = null;
     }
 
-    // If there was an existing receiver socket, clean it up
     const previous = this.receiverSocket;
     this.receiverSocket = serverWs;
     if (previous && previous !== serverWs) {
@@ -224,19 +217,17 @@ export class OtpRoom {
       this.receiverId = `recv_${crypto.randomUUID().slice(0, 8)}`;
     }
 
-    // 10 minutes validity - retain remaining time if resuming, otherwise set new 10 min
+    // Resuming must not extend the code lifetime.
     if (!isResuming || !this.expiresAt) {
       this.expiresAt = now + otp.receiverValidityMs;
     }
 
-    // Send receiver.created
     sendWsMessage(serverWs, 'receiver.created', {
       code: this.code,
       resumeToken: this.resumeToken,
       expiresAt: this.expiresAt,
     });
 
-    // Schedule expiry timer
     if (this.expiryTimeout) {
       clearTimeout(this.expiryTimeout);
     }
@@ -265,7 +256,6 @@ export class OtpRoom {
             break;
 
           case 'receiver.regenerate':
-            // Invalidate old code and notify caller
             this.roomState = 'CANCELLED';
             if (this.expiryTimeout) {
               clearTimeout(this.expiryTimeout);
@@ -286,7 +276,6 @@ export class OtpRoom {
             break;
 
           default:
-            // Unexpected messages on OTP socket
             sendWsMessage(serverWs, 'error', {
               code: ERROR_CODES.BAD_MESSAGE,
               message: `Unexpected message type in OtpRoom: ${msg.type}`,
@@ -298,7 +287,6 @@ export class OtpRoom {
           code: ERROR_CODES.BAD_MESSAGE,
           message: err.message || 'Malformed message',
         });
-
       }
     });
 

@@ -1,5 +1,5 @@
 /**
- * STUN / TURN Credential Generation (TRD Section 6)
+ * STUN / TURN Credential Generation
  * Generates short-lived credentials (1 hour) using HMAC-SHA1
  */
 import { SERVICE_CONFIG } from './constants.js';
