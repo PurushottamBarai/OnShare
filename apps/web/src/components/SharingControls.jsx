@@ -101,7 +101,7 @@ export function SharingControls({ controls, prepareSession }) {
           <button
             type="button"
             onClick={submit}
-                disabled={lockoutSeconds > 0}
+            disabled={lockoutSeconds > 0}
             className="w-full py-2.5 px-4 rounded bg-accent-primary hover:bg-accent-hover text-bg-base font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm"
           >
             <span>{t('dashboard.generateCode', 'Generate sharing code')}</span>
