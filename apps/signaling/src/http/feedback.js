@@ -78,10 +78,11 @@ export function handleFeedback(req, res, url) {
         return reply(400, 'Invalid fields');
       }
       const resendKey = process.env.RESEND_API_KEY;
-      if (resendKey) {
+      const receiver = process.env.FEEDBACK_RECEIVER_EMAIL?.trim();
+      if (resendKey && receiver) {
         const payload = JSON.stringify({
           from: 'OnShare <feedback@onshare.me>',
-          to: [process.env.FEEDBACK_RECEIVER_EMAIL || 'purushottamx.in@gmail.com'],
+          to: [receiver],
           reply_to: cleanEmail || undefined,
           subject: `[OnShare Feedback] from ${cleanName || 'User'}`,
           text: `Sender Name: ${cleanName || 'Anonymous'}\nSender Email: ${cleanEmail || 'Not provided'}\n\nMessage:\n${cleanMessage || ''}`,

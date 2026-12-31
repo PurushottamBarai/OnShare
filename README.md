@@ -201,7 +201,7 @@ npm run build
 - Keep `NODE_ENV=test` exclusive to isolated tests. It enables the Playwright control endpoints and worker namespaces.
 - The Node server uses the socket address by default. Behind a proxy, set `TRUSTED_PROXY_CIDRS` to a comma-separated list of the actual trusted proxy IP addresses or CIDR ranges. Each trusted hop must append or replace the forwarding chain with the verified upstream address. OnShare reads `X-Forwarded-For` from right to left and stops at the first untrusted hop. Without this setting users behind one proxy share rate limits.
 - Set `TURN_DOMAIN` and `TURN_SECRET` on the server for a TURN REST provider. This takes precedence over static ExpressTURN credentials. Existing ExpressTURN-only setups still distribute reusable credentials to browsers. Set `TURN_REQUIRE_EPHEMERAL=true` to suppress static credentials even when no REST provider is configured. This leaves STUN only if the temporary provider is missing.
-- Contact and feedback require `RESEND_API_KEY` on the server. Provider rejection, missing configuration and timeouts return errors to the forms.
+- Contact and feedback require both `RESEND_API_KEY` and `FEEDBACK_RECEIVER_EMAIL` on the server. Provider rejection, missing configuration and timeouts return errors to the forms.
 
 ### Hosting
 

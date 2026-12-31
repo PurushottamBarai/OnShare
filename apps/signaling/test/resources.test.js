@@ -80,6 +80,9 @@ describe('feedback', () => {
     vi.stubEnv('RESEND_API_KEY', '');
     expect(await submit(body)).toMatchObject({ status: 503, success: false });
     vi.stubEnv('RESEND_API_KEY', 'dummy');
+    vi.stubEnv('FEEDBACK_RECEIVER_EMAIL', '');
+    expect(await submit(body)).toMatchObject({ status: 503, success: false });
+    vi.stubEnv('FEEDBACK_RECEIVER_EMAIL', 'feedback@example.com');
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({ ok: false })
       .mockRejectedValueOnce(new Error('network')).mockRejectedValueOnce({ name: 'TimeoutError' }));
     for (const status of [502, 502, 504]) {
@@ -89,9 +92,11 @@ describe('feedback', () => {
 
   it('applies a deadline to outbound mail', async () => {
     vi.stubEnv('RESEND_API_KEY', 'dummy');
+    vi.stubEnv('FEEDBACK_RECEIVER_EMAIL', 'feedback@example.com');
     const send = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal('fetch', send);
     expect((await submit('{"message":"ok"}')).success).toBe(true);
+    expect(JSON.parse(send.mock.calls[0][1].body).to).toEqual(['feedback@example.com']);
     expect(send.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
   });
 });
