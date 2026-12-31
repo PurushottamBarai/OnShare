@@ -1,4 +1,6 @@
-import fs from 'node:fs';
+import { createReadStream } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
 import path from 'node:path';
 import { createLogger } from '../logger.js';
 import { applyRouteSeo } from './seo.js';
@@ -24,50 +26,47 @@ const MIME_TYPES = {
   '.webp': 'image/webp',
 };
 
+async function fileExists(file) {
+  try {
+    return (await stat(file)).isFile();
+  } catch (err) {
+    if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return false;
+    throw err;
+  }
+}
+
 export function createStaticHandler({ distDir }) {
-  return function handleStaticFiles(req, res, url) {
-    if (fs.existsSync(distDir) === false || (req.method !== 'GET' && req.method !== 'HEAD')) {
-      return false;
-    }
+  const root = path.resolve(distDir);
+  const index = path.join(root, 'index.html');
 
-    const sanitizedPath = path.normalize(url.pathname).replace(/^(\.\.[/\\])+/, '');
-    const filePath = path.join(distDir, sanitizedPath);
-
-    if (!filePath.startsWith(distDir)) {
-      return false;
-    }
+  return async function handleStaticFiles(req, res, url) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+    const file = path.resolve(root, '.' + url.pathname);
+    if (file !== root && !file.startsWith(root + path.sep)) return false;
 
     try {
-      const stat = fs.existsSync(filePath) ? fs.statSync(filePath) : null;
-      if (stat && stat.isFile()) {
-        const ext = path.extname(filePath).toLowerCase();
-        res.statusCode = 200;
+      if (file !== index && await fileExists(file)) {
+        const ext = path.extname(file).toLowerCase();
         res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
-        res.removeHeader('Content-Disposition');
-        if (ext !== '.html' && ext !== '.xml' && ext !== '.txt') {
-          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-        } else {
-          res.setHeader('Cache-Control', 'no-cache');
-        }
-        res.end(fs.readFileSync(filePath));
+        if (url.pathname === '/sitemap.xml') res.setHeader('Content-Disposition', 'inline');
+        const cache = ['.html', '.xml', '.txt'].includes(ext) ? 'no-cache' : 'public, max-age=31536000, immutable';
+        res.setHeader('Cache-Control', cache);
+        if (req.method === 'HEAD') res.end();
+        else await pipeline(createReadStream(file), res);
         return true;
       }
 
-      const indexPath = path.join(distDir, 'index.html');
-      if (fs.existsSync(indexPath)) {
-        const html = applyRouteSeo(fs.readFileSync(indexPath, 'utf-8'), url.pathname);
-        res.statusCode = 200;
-        res.setHeader('Content-Type', 'text/html; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-cache');
-        res.end(html);
-        return true;
-      }
+      if (url.pathname === '/sitemap.xml' || !(await fileExists(index))) return false;
+      const html = req.method === 'HEAD' ? undefined : applyRouteSeo(await readFile(index, 'utf8'), url.pathname);
+      res.setHeader('Content-Type', MIME_TYPES['.html']);
+      res.setHeader('Cache-Control', 'no-cache');
+      res.end(html);
     } catch (err) {
-      log.error('Failed to serve static asset; falling back to worker handler', err, {
-        path: url.pathname,
-      });
+      if (res.destroyed) return true;
+      log.error('Could not serve static file', err, { path: url.pathname });
+      if (res.headersSent) res.destroy();
+      else res.writeHead(500).end();
     }
-
-    return false;
+    return true;
   };
 }

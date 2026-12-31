@@ -5,7 +5,6 @@ import { createLogger } from './logger.js';
 import { createRuntimeEnv } from './runtime-env.js';
 import { createStaticHandler } from './http/static.js';
 import { handleCanonicalRedirect } from './http/canonical.js';
-import { handleSitemap } from './http/sitemap.js';
 import { handleAnalyticsProxy } from './http/analytics.js';
 import { handleFeedback } from './http/feedback.js';
 import { handleWorkerRequest } from './http/worker.js';
@@ -27,7 +26,6 @@ export function createServer(port = 8787) {
     const url = new URL(req.url, `${protocol}://${host}`);
 
     if (handleCanonicalRedirect(req, res, url)) return;
-    if (handleSitemap(req, res, url, { distDir: DIST_DIR })) return;
     if (handleAnalyticsProxy(req, res, url)) return;
     if (handleFeedback(req, res, url)) return;
 
@@ -53,7 +51,7 @@ export function createServer(port = 8787) {
     }
 
     const isWorkerEndpoint = url.pathname === '/health' || url.pathname.startsWith('/test/');
-    if (!isWorkerEndpoint && handleStaticFiles(req, res, url)) return;
+    if (!isWorkerEndpoint && await handleStaticFiles(req, res, url)) return;
 
     await handleWorkerRequest(worker, env, req, res, url);
   });
