@@ -51,3 +51,8 @@ it('only gives fingerprinted assets an immutable cache lifetime', async () => {
   }
   expect((await request('/assets/main-abc12345.js')).headers.get('Cache-Control')).toContain('immutable');
 });
+
+it('uses the current file limit and canonical about route before JavaScript runs', async () => {
+  expect((await request('/')).body).toContain('up to 40 GB');
+  expect((await request('/about-us/')).body).toEqual((await request('/about')).body);
+});

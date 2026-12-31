@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useState, useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { Routes, Route, Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { getRouteSEO } from "./utils/seoConfig.js";
+import { getRouteSEO } from "../../../packages/seo.js";
 
 const LANGUAGES = [
   { code: "en", name: "English" },
