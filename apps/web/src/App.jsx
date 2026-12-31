@@ -1,3 +1,4 @@
+import { initialTheme, rememberTheme } from './utils/browserStorage.js';
 import React, { Suspense, lazy, useState, useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { Routes, Route, Link, useLocation } from "react-router-dom";
@@ -58,20 +59,7 @@ function LoadingFallback() {
 
 export default function App() {
   const { t, i18n } = useTranslation();
-  const [theme, setTheme] = useState(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("onshare-theme");
-      if (saved) return saved;
-      if (
-        (window.navigator.webdriver || window.__TEST_WORKER_INDEX__) &&
-        window.matchMedia &&
-        window.matchMedia("(prefers-color-scheme: dark)").matches
-      ) {
-        return "dark";
-      }
-    }
-    return "light";
-  });
+  const [theme, setTheme] = useState(initialTheme);
 
   const location = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -147,7 +135,7 @@ export default function App() {
       document.documentElement.classList.add("dark");
       document.documentElement.classList.remove("light");
     }
-    localStorage.setItem("onshare-theme", theme);
+    rememberTheme(theme);
   }, [theme]);
 
   const isTransitioningRef = useRef(false);
@@ -157,7 +145,7 @@ export default function App() {
 
     const prefersReducedMotion =
       typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
     if (typeof document === "undefined" || !document.startViewTransition || prefersReducedMotion) {
       setTheme(nextTheme);

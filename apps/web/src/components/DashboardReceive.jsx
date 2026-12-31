@@ -1,3 +1,4 @@
+import { cacheReceiverCode, readReceiverCode } from '../utils/browserStorage.js';
 import React, { useState, useEffect, useRef } from 'react';
 import { SignalingClient } from '../signaling/SignalingClient.js';
 import { PeerManager } from '../webrtc/PeerManager.js';
@@ -69,23 +70,8 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
     setManifest(null);
     setTransferProgress({ percent: 0, bytesReceived: 0, totalSize: 0, speedBps: 0, timeRemainingSec: 0 });
 
-    let cachedReceiver = {};
-    if (!forceNew && typeof window !== 'undefined' && window.sessionStorage) {
-      try {
-        const stored = sessionStorage.getItem('onshare_receiver_code');
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (parsed?.code && parsed?.expiresAt && Date.now() < parsed.expiresAt) {
-            cachedReceiver = { resumeCode: parsed.code, resumeToken: parsed.resumeToken };
-          } else {
-            sessionStorage.removeItem('onshare_receiver_code');
-          }
-        }
-      } catch {
-        void 0;
-      }
-    }
-
+    if (forceNew) cacheReceiverCode(null);
+    const cachedReceiver = forceNew ? {} : readReceiverCode();
     const client = new SignalingClient();
     signalingRef.current = client;
     const listen = (event, handler) => client.on(event, payload => {
@@ -115,24 +101,14 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
       clearTimeout(codeTimeoutRef.current);
       setCode(payload.code);
       updateReceiverState('WAITING');
-      try {
-        if (typeof window !== 'undefined' && window.sessionStorage) {
-          sessionStorage.setItem('onshare_receiver_code', JSON.stringify({
-            code: payload.code,
-            resumeToken: payload.resumeToken,
-            expiresAt: payload.expiresAt,
-          }));
-        }
-      } catch {
-        void 0;
-      }
+      cacheReceiverCode(payload);
     });
 
     listen('receiver.matched', (payload) => {
       setCancelNotice(false);
       clearTimeout(codeTimeoutRef.current);
       // Once matched, the code is consumed and cannot be resumed.
-      try { sessionStorage.removeItem('onshare_receiver_code'); } catch { /* Storage unavailable */ }
+      cacheReceiverCode(null);
       if (joinTimeoutRef.current) {
         clearTimeout(joinTimeoutRef.current);
         joinTimeoutRef.current = null;
@@ -262,13 +238,6 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
   };
 
   const handleRegenerate = () => {
-    try {
-      if (typeof window !== 'undefined' && window.sessionStorage) {
-        sessionStorage.removeItem('onshare_receiver_code');
-      }
-    } catch {
-      void 0;
-    }
     signalingRef.current?.regenerateCode();
     initReceiver(true);
   };
@@ -324,13 +293,6 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
       },
       onComplete: () => {
         updateReceiverState('DONE');
-        try {
-          if (typeof window !== 'undefined' && window.sessionStorage) {
-            sessionStorage.removeItem('onshare_receiver_code');
-          }
-        } catch {
-          void 0;
-        }
         // Let the ordered control channel finish delivering the final receipt.
         pm.setState('DONE');
         const release = () => {
