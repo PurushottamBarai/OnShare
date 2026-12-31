@@ -42,6 +42,23 @@ export function getClientIp(request, context) {
   return context?.clientIp || (request.cf && request.headers.get('cf-connecting-ip')) || 'unknown';
 }
 
+export function acceptSocketPair(env) {
+  const pair = env?.createWebSocketPair
+    ? env.createWebSocketPair()
+    : typeof WebSocketPair !== 'undefined' ? new WebSocketPair() : null;
+  if (!pair) return null;
+  pair[1].accept?.();
+  return { client: pair[0], server: pair[1] };
+}
+
+export function closeSocket(socket, ...args) {
+  try {
+    socket?.close(...args);
+  } catch (err) {
+    log.debug('Socket close failed', err);
+  }
+}
+
 /**
  * Send JSON protocol message over WebSocket safely
  */

@@ -1,6 +1,6 @@
 import { checkLimit, recordCodeFailure, rejectionPayload } from './limiter.js';
 import { parseAndValidateMessage, ERROR_CODES } from '@onshare/protocol';
-import { readJsonObject, sendWsMessage, createWebSocketResponse, allocateCode, namespacedKey, lookup } from './utils.js';
+import { acceptSocketPair, closeSocket, readJsonObject, sendWsMessage, createWebSocketResponse, allocateCode, namespacedKey, lookup } from './utils.js';
 import { generateIceServers } from './turn.js';
 import { createLogger } from './logger.js';
 import { MINUTE_MS, SERVICE_CONFIG } from './constants.js';
@@ -121,23 +121,9 @@ export class Session {
       if (!authorized) return new Response('Invalid session credentials', { status: 401 });
     }
 
-    // Platform WebSocket pair creation
-    let client, server;
-    if (this.env?.createWebSocketPair) {
-      const pair = this.env.createWebSocketPair();
-      client = pair[0];
-      server = pair[1];
-    } else if (typeof WebSocketPair !== 'undefined') {
-      const pair = new WebSocketPair();
-      client = pair[0];
-      server = pair[1];
-    } else {
-      return new Response('WebSocketPair not supported', { status: 500 });
-    }
-
-    if (server.accept) {
-      server.accept();
-    }
+    const pair = acceptSocketPair(this.env);
+    if (!pair) return new Response('WebSocketPair not supported', { status: 500 });
+    const { client, server } = pair;
 
     if (role === 'sender') {
       await this.setupSenderSocket(server, sessionId, url);
@@ -161,7 +147,7 @@ export class Session {
       }
       const old = this.senderSocket;
       this.senderSocket = serverWs;
-      old?.close(1000, 'Replaced');
+      closeSocket(old, 1000, 'Replaced');
     } else {
       this.sessionId = sessionId;
       this.workerNamespace = url.searchParams.get('workerNamespace') || 'default';
@@ -252,7 +238,7 @@ export class Session {
         this.cancelledJoins.set(entry.joinToken, { payload, expiresAt: Date.now() + session.reservationMs });
       }
       sendWsMessage(entry.socket, 'peer.left', payload);
-      entry.socket?.close();
+      closeSocket(entry.socket);
     } else {
       sendWsMessage(this.senderSocket, 'peer.left', payload);
     }
@@ -518,7 +504,7 @@ export class Session {
     if (cancelled && sessionId === this.sessionId && cancelled.expiresAt > Date.now()) {
       this.cancelledJoins.delete(joinToken);
       sendWsMessage(serverWs, 'peer.left', cancelled.payload);
-      serverWs.close();
+      closeSocket(serverWs);
       return;
     }
     // Find receiver entry by joinToken
@@ -538,7 +524,7 @@ export class Session {
         code: ERROR_CODES.UNAUTHORIZED,
         message: 'Invalid join token',
       });
-      serverWs.close();
+      closeSocket(serverWs);
       return;
     }
 
@@ -546,7 +532,7 @@ export class Session {
     clearTimeout(matchedEntry.timer);
     const old = matchedEntry.socket;
     matchedEntry.socket = serverWs;
-    old?.close(1000, 'Replaced');
+    closeSocket(old, 1000, 'Replaced');
     matchedEntry.state = 'WAITING_ACCEPT';
 
     // Flush any pending signals buffered for this receiver
@@ -567,7 +553,7 @@ export class Session {
         switch (msg.type) {
           case 'session.leave':
             this.releaseReceiver(matchedReceiverId, msg.payload.reason);
-            serverWs.close();
+            closeSocket(serverWs);
             break;
 
           case 'ping':
@@ -703,11 +689,7 @@ export class Session {
     // Notify sender
     if (this.senderSocket) {
       sendWsMessage(this.senderSocket, 'session.closed', { reason });
-      try {
-        this.senderSocket.close();
-      } catch (err) {
-        log.debug('Failed to close sender socket', err, { sessionId: this.sessionId });
-      }
+      closeSocket(this.senderSocket);
       this.senderSocket = null;
     }
 
@@ -716,13 +698,7 @@ export class Session {
       clearTimeout(entry.timer);
       if (entry.socket) {
         sendWsMessage(entry.socket, 'session.closed', { reason });
-        try {
-          entry.socket.close();
-        } catch (err) {
-          log.debug('Failed to close receiver socket during session close', err, {
-            sessionId: this.sessionId,
-          });
-        }
+        closeSocket(entry.socket);
       }
     }
     this.receivers.clear();

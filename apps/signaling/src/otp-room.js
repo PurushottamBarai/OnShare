@@ -1,6 +1,6 @@
 import { checkLimit, recordCodeFailure, rejectionPayload } from './limiter.js';
 import { parseAndValidateMessage, ERROR_CODES } from '@onshare/protocol';
-import { readJsonObject, namespacedKey, sendWsMessage, createWebSocketResponse, lookup } from './utils.js';
+import { acceptSocketPair, closeSocket, readJsonObject, namespacedKey, sendWsMessage, createWebSocketResponse, lookup } from './utils.js';
 import { createLogger } from './logger.js';
 import { SERVICE_CONFIG } from './constants.js';
 
@@ -40,7 +40,7 @@ export class OtpRoom {
     clearTimeout(this.expiryTimeout);
     clearTimeout(this.disconnectTimeout);
     this.roomState = 'EXPIRED';
-    this.receiverSocket?.close();
+    closeSocket(this.receiverSocket);
     this.receiverSocket = null;
   }
 
@@ -50,7 +50,7 @@ export class OtpRoom {
     clearTimeout(this.disconnectTimeout);
     const old = this.receiverSocket;
     this.receiverSocket = null;
-    old?.close();
+    closeSocket(old);
     this.receiverId = this.resumeToken = this.broadcastSessionId = null;
     this.broadcastIceServers = [];
     this.isBroadcast = false;
@@ -193,23 +193,9 @@ export class OtpRoom {
     const ns = url.searchParams.get('workerNamespace');
     if (ns) this.workerNamespace = ns;
 
-    // Platform WebSocket pair creation
-    let client, server;
-    if (this.env?.createWebSocketPair) {
-      const pair = this.env.createWebSocketPair();
-      client = pair[0];
-      server = pair[1];
-    } else if (typeof WebSocketPair !== 'undefined') {
-      const pair = new WebSocketPair();
-      client = pair[0];
-      server = pair[1];
-    } else {
-      return new Response('WebSocketPair not supported', { status: 500 });
-    }
-
-    if (server.accept) {
-      server.accept();
-    }
+    const pair = acceptSocketPair(this.env);
+    if (!pair) return new Response('WebSocketPair not supported', { status: 500 });
+    const { client, server } = pair;
 
     this.setupReceiverSocket(server, code, resuming, url.searchParams.get('limiterKey'));
 
@@ -226,11 +212,7 @@ export class OtpRoom {
     const previous = this.receiverSocket;
     this.receiverSocket = serverWs;
     if (previous && previous !== serverWs) {
-      try {
-        previous.close();
-      } catch (err) {
-        log.debug('Failed to close previous receiver socket', err);
-      }
+      closeSocket(previous);
     }
 
     const now = Date.now();
@@ -266,11 +248,7 @@ export class OtpRoom {
           code: ERROR_CODES.OTP_EXPIRED,
           message: 'Receiver code expired after 10 minutes',
         });
-        try {
-          this.receiverSocket?.close();
-        } catch (err) {
-          log.debug('Failed to close expired receiver socket', err);
-        }
+        closeSocket(this.receiverSocket);
       }
     }, remainingMs);
     this.expiryTimeout?.unref?.();

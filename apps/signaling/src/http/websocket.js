@@ -33,7 +33,7 @@ const CloseEventImpl = typeof CloseEvent !== 'undefined' ? CloseEvent : SafeClos
 export class InternalSocket extends EventTarget {
   constructor() {
     super();
-    this.readyState = 1; // OPEN
+    this.readyState = WebSocket.OPEN;
     this.peer = null;
     this.messageQueue = [];
     this.hasMessageListener = false;
@@ -78,10 +78,15 @@ export class InternalSocket extends EventTarget {
     }
   }
 
-  close(code = 1000, reason = '') {
-    if (this.readyState === 3) return;
+  finishClose(code, reason) {
+    if (this.readyState === WebSocket.CLOSED) return;
     this.messageQueue.length = 0;
-    this.readyState = 3;
+    this.readyState = WebSocket.CLOSED;
+    this.dispatchEvent(new CloseEventImpl('close', { code, reason }));
+  }
+
+  close(code = 1000, reason = '') {
+    if (this.readyState === WebSocket.CLOSED) return;
     if (this.peer && this.peer.readyState === WebSocket.OPEN) {
       try {
         this.peer.close(code, reason);
@@ -89,7 +94,7 @@ export class InternalSocket extends EventTarget {
         log.debug('Failed to close internal socket', err, { code, reason });
       }
     }
-    this.dispatchEvent(new CloseEventImpl('close', { code, reason }));
+    this.finishClose(code, reason);
   }
 }
 
@@ -111,16 +116,13 @@ export function attachWebSocketServer(server, { worker, env, port }) {
       });
 
       ws.on('close', (code, reason) => {
-        if (serverSide.readyState === 3) return;
-        serverSide.readyState = 3;
-        serverSide.dispatchEvent(new CloseEventImpl('close', { code, reason: reason?.toString() }));
+        serverSide.finishClose(code, reason?.toString());
       });
 
       ws.on('error', (err) => {
-        if (serverSide.readyState === 3) return;
+        if (serverSide.readyState === WebSocket.CLOSED) return;
         log.warn('WebSocket transport error', err);
-        serverSide.readyState = 3;
-        serverSide.dispatchEvent(new CloseEventImpl('close', { code: 1006, reason: 'Abnormal Closure' }));
+        serverSide.finishClose(1006, 'Abnormal Closure');
       });
 
       const workerReq = new Request(url.toString(), {
