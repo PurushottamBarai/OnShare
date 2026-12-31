@@ -1,6 +1,6 @@
 import { checkLimit, recordCodeFailure, rejectionPayload } from './limiter.js';
 import { parseAndValidateMessage, ERROR_CODES } from '@onshare/protocol';
-import { sendWsMessage, createWebSocketResponse, allocateCode, namespacedKey, lookup } from './utils.js';
+import { readJsonObject, sendWsMessage, createWebSocketResponse, allocateCode, namespacedKey, lookup } from './utils.js';
 import { generateIceServers } from './turn.js';
 import { createLogger } from './logger.js';
 import { MINUTE_MS, SERVICE_CONFIG } from './constants.js';
@@ -74,10 +74,7 @@ export class Session {
 
     // Internal HTTP endpoint: Broadcast receiver joined via OTP room
     if (url.pathname === '/join-broadcast-receiver') {
-      const body = await request.json().catch((err) => {
-        log.debug('Failed to parse session request body; using empty object', err);
-        return {};
-      });
+      const body = await readJsonObject(request);
       const { receiverId, joinToken } = body;
       if (!receiverId || !joinToken) {
         return Response.json({ success: false, error: 'Missing receiverId or joinToken' }, { status: 400 });
@@ -426,10 +423,7 @@ export class Session {
       }),
     })) : Response.json({ success: false }, { status: 404 });
 
-    const result = await consumeResponse.json().catch((err) => {
-      log.warn('Failed to parse OTP consume response', err, { sessionId: this.sessionId });
-      return {};
-    });
+    const result = await readJsonObject(consumeResponse);
 
     if (this.sessionState !== 'ACTIVE' || this.senderSocket !== sender) return;
     if (!consumeResponse.ok || !result.success) {

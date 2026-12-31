@@ -84,6 +84,16 @@ export function createWebSocketResponse(clientWebSocket) {
 }
 
 
+export async function readJsonObject(source) {
+  try {
+    const value = await source.json();
+    if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+  } catch (err) {
+    log.debug('Invalid internal JSON', err);
+  }
+  return {};
+}
+
 export function namespacedKey(value, namespace) {
   return namespace && namespace !== 'default' ? namespace + ':' + value : value;
 }

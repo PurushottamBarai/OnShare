@@ -2,10 +2,9 @@
  * Limiter Durable Object (TRD Section 4.2 & 5.1)
  * Tracks rate limits and failed attempts per hashed network address
  */
-import { createLogger } from './logger.js';
+import { readJsonObject } from './utils.js';
 import { SERVICE_CONFIG } from './constants.js';
 
-const log = createLogger('Limiter');
 const { rateLimit } = SERVICE_CONFIG;
 
 export async function checkLimit(env, key, action) {
@@ -32,7 +31,7 @@ export async function rejectionPayload(response) {
     return { code: 'INTERNAL_ERROR', message: 'Service busy. Please try again later.' };
   }
   if (response.status === 429) {
-    const details = await response.json().catch(() => ({}));
+    const details = await readJsonObject(response);
     return { code: 'RATE_LIMITED', message: 'Too many requests', retryAfter: details.retryAfter };
   }
   return { code: response.status === 401 ? 'UNAUTHORIZED' : 'BAD_MESSAGE', message: 'Connection rejected' };
@@ -68,7 +67,7 @@ export class Limiter {
     this.createdSessions = this.createdSessions.filter(t => t > tenMinAgo);
 
     if (url.pathname === '/check') {
-      const { action } = await request.json().catch((err) => { log.debug('Failed to parse limiter check body; using empty object', err); return {}; });
+      const { action } = await readJsonObject(request);
 
       // Check active lockout
       if (this.lockedUntil > now) {
@@ -125,7 +124,7 @@ export class Limiter {
     }
 
     if (url.pathname === '/record') {
-      const { type } = await request.json().catch((err) => { log.debug('Failed to parse limiter record body; using empty object', err); return {}; });
+      const { type } = await readJsonObject(request);
       if (type === 'failure') {
         this.failedAttempts.push(now);
         if (this.failedAttempts.length >= rateLimit.maxFailures) {

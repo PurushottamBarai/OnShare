@@ -1,6 +1,6 @@
 import { checkLimit, recordCodeFailure, rejectionPayload } from './limiter.js';
 import { parseAndValidateMessage, ERROR_CODES } from '@onshare/protocol';
-import { namespacedKey, sendWsMessage, createWebSocketResponse, lookup } from './utils.js';
+import { readJsonObject, namespacedKey, sendWsMessage, createWebSocketResponse, lookup } from './utils.js';
 import { createLogger } from './logger.js';
 import { SERVICE_CONFIG } from './constants.js';
 
@@ -78,7 +78,7 @@ export class OtpRoom {
 
     // 1c. Internal HTTP endpoint: Register broadcast room created by sender
     if (url.pathname === '/register-broadcast') {
-      const body = await request.json().catch((err) => { log.debug('Failed to parse OTP request body; using empty object', err); return {}; });
+      const body = await readJsonObject(request);
       if (!this.claim(body.code)) return new Response(null, { status: 409 });
       this.isBroadcast = true;
       this.code = body.code;
@@ -93,7 +93,7 @@ export class OtpRoom {
     if (url.pathname === '/consume' || url.pathname === '/join-broadcast') {
       // Read first so there is no yield between the live checks and MATCHED.
       const broadcast = url.pathname === '/join-broadcast';
-      const body = broadcast ? {} : await request.json().catch(() => ({}));
+      const body = broadcast ? {} : await readJsonObject(request);
       const now = Date.now();
 
       if (this.roomState === 'EXPIRED' || (this.expiresAt && now > this.expiresAt)) {
@@ -335,7 +335,7 @@ export class OtpRoom {
             }
 
             const consumeRes = await targetOtpStub.fetch(new Request('http://internal/join-broadcast'));
-            const consumeData = await consumeRes.json().catch((err) => { log.warn('Failed to parse OTP consume response', err); return {}; });
+            const consumeData = await readJsonObject(consumeRes);
 
             if (!consumeRes.ok || !consumeData.success) {
               if (![400, 404, 410].includes(consumeRes.status)) {
@@ -359,7 +359,7 @@ export class OtpRoom {
               method: 'POST',
               body: JSON.stringify({ receiverId, joinToken, code: targetCode, iceServers }),
             }));
-            const result = registration?.ok && await registration.json();
+            const result = registration?.ok && await readJsonObject(registration);
             if (!result?.success) {
               sendWsMessage(serverWs, 'error', {
                 code: registration?.status === 429 ? ERROR_CODES.SESSION_FULL : ERROR_CODES.SESSION_EXPIRED,
