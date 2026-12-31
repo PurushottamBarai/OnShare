@@ -25,6 +25,19 @@ describe('Home Screen & Shared UI Components (UI Brief sections 3 & 4.1)', () =>
     expect(screen.getByRole('link', { name: /text/i })).toBeDefined();
   });
 
+  it('describes the receiver-generated code flow in the landing steps', () => {
+    render(
+      <MemoryRouter>
+        <Home />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Generate a Receive Code')).toBeDefined();
+    expect(screen.getByText(/On the receiving device, open the Receive tab/)).toBeDefined();
+    expect(screen.getByText('Sender Enters the Code')).toBeDefined();
+    expect(screen.getByText(/On the sending device, select files or paste text/)).toBeDefined();
+  });
+
   describe('StatusPill Component', () => {
     it('renders all documented states per UI brief section 4.6', () => {
       const { rerender } = render(<StatusPill status="connecting" />);
