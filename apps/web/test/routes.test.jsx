@@ -57,6 +57,14 @@ describe('App Route Shells', () => {
     expect(screen.getAllByRole('main')).toHaveLength(1);
   });
 
+  it('keeps the header and sharing tabs aligned on a trailing slash route', async () => {
+    const { container } = render(<MemoryRouter initialEntries={['/text/']}><App /></MemoryRouter>);
+    await screen.findByTestId('route-dashboard');
+    expect(container.querySelector('textarea')).not.toBeNull();
+    expect(container.querySelectorAll('nav a[href="/text"][aria-current="page"]')).toHaveLength(2);
+    expect(document.querySelector('meta[name="twitter:url"]').content).toBe('https://onshare.me/text');
+  });
+
   it('exposes a skip link and marks the active navigation item', async () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/receive']}>

@@ -1,3 +1,4 @@
+import { activePath, sharingTabs, scrollToTop } from '../utils/navigation.js';
 import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -96,10 +97,7 @@ export default function Home({ onSessionChange }) {
   const [textOffer, setTextOffer] = useState(false);
   const location = useLocation();
 
-  const activeTab = location.pathname === '/receive' ? 'receive' : 
-                    location.pathname === '/text' ? 'text' :
-                    ['/', '/send'].includes(location.pathname) ? 'send' : null;
-  
+  const activeTab = activePath(location.pathname).slice(1);
   const navigate = useNavigate();
   
   useEffect(() => {
@@ -113,38 +111,16 @@ export default function Home({ onSessionChange }) {
     }
   };
 
-  const scrollToTop = () => {
-    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  };
-
   return (
     <div data-testid="route-dashboard" className="dashboard-page w-full flex flex-col items-center">
       <section className="share-hero">
         <div className="share-card">
           <nav className="share-tabs" aria-label={t('dashboard.sharingTools', 'Sharing tools')}>
-            <Link 
-              to="/send"
-              onClick={scrollToTop}
-              aria-current={activeTab === 'send' ? 'page' : undefined}
-            >
-              {t('nav.send')}
-            </Link>
-            <Link 
-              to="/receive"
-              onClick={scrollToTop}
-              aria-current={activeTab === 'receive' ? 'page' : undefined}
-            >
-              {t('nav.receive')}
-            </Link>
-            <Link 
-              to="/text"
-              onClick={scrollToTop}
-              aria-current={activeTab === 'text' ? 'page' : undefined}
-            >
-              {t('nav.textLive')}
-            </Link>
+            {sharingTabs.map(({ path, label }) => (
+              <Link key={path} to={path} onClick={scrollToTop} aria-current={activeTab === path.slice(1) ? 'page' : undefined}>
+                {t(label)}
+              </Link>
+            ))}
           </nav>
 
           <div>
@@ -404,7 +380,7 @@ export default function Home({ onSessionChange }) {
               </span>
             </summary>
             <p className="mt-3 text-sm text-text-secondary leading-relaxed">
-              {t('landing.faq7A', 'Under the Text Live tab, OnShare provides a zero-install real-time scratchpad powered by Yjs Conflict-Free Replicated Data Types (CRDTs). You can share meeting notes, code snippets, links, and passwords directly across devices with live bidirectional character synchronization.')}
+              {t('landing.faq7A', 'Under the Live Text tab, OnShare provides a zero-install real-time scratchpad powered by Yjs Conflict-Free Replicated Data Types (CRDTs). You can share meeting notes, code snippets, links, and passwords directly across devices with live bidirectional character synchronization.')}
             </p>
           </details>
         </div>
