@@ -27,7 +27,7 @@
   --bg-base: #111018;
   --bg-surface: #1c1a27;
   --bg-elevated: #302a43;
-  --accent-primary: #b39aff;
+  --accent-primary: #b49aff;
   --accent-primary-hover: #cbbaff;
   --text-primary: #f5f3ff;
   --text-secondary: #bcb6d1;
@@ -120,9 +120,16 @@ button {
   }
 }
 
-[data-theme="dark"] header img[alt="OnShare"] { filter: brightness(1.95) saturate(1.55); }
-@media (max-width: 420px) {
-  header img[alt="OnShare"] { max-width: 39vw; object-fit: contain; }
+.brand-logo {
+  display: block;
+  width: min(39vw, 170px);
+  aspect-ratio: 602 / 99;
+  background-color: var(--accent-primary);
+  -webkit-mask: url("/logo-onshare-light.png") center / contain no-repeat;
+  mask: url("/logo-onshare-light.png") center / contain no-repeat;
+}
+@media (forced-colors: active) {
+  .brand-logo { forced-color-adjust: none; background-color: LinkText; }
 }
 @media (min-width: 768px) {
   #primary-navigation[data-dashboard="true"] > a:nth-child(-n+3) { display: none; }

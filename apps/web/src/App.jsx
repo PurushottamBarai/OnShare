@@ -268,11 +268,7 @@ export default function App() {
           onClick={scrollToTop}
           className="flex items-center gap-2 text-x font-bold text-accent-primary hover:opacity-95"
         >
-          <img
-            src="/logo-onshare-light.png"
-            alt="OnShare"
-            className="h-7 w-auto object-contain"
-          />
+          <span role="img" aria-label="OnShare" className="brand-logo" />
         </Link>
 
         <div className="flex items-center gap-3 sm:gap-6">
