@@ -9,6 +9,8 @@ export default [
     ignores: [
       '**/node_modules/**',
       '**/dist/**',
+      '**/vite.config.*.timestamp-*.mjs',
+      '**/vitest.config.*.timestamp-*.mjs',
       '**/build/**',
       '**/.wrangler/**',
       '**/test-results/**',
