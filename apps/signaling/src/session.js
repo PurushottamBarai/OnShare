@@ -1,6 +1,7 @@
+import { Broadcast } from './broadcast.js';
 import { checkLimit, recordCodeFailure, rejectionPayload } from './limiter.js';
 import { parseAndValidateMessage, ERROR_CODES } from '@onshare/protocol';
-import { acceptSocketPair, closeSocket, readJsonObject, sendWsMessage, createWebSocketResponse, allocateCode, namespacedKey, lookup } from './utils.js';
+import { acceptSocketPair, closeSocket, readJsonObject, sendWsMessage, createWebSocketResponse, namespacedKey, lookup } from './utils.js';
 import { generateIceServers } from './turn.js';
 import { createLogger } from './logger.js';
 import { MINUTE_MS, SERVICE_CONFIG } from './constants.js';
@@ -45,10 +46,7 @@ export class Session {
     this.isJoiningExpired = false;
     this.joiningExpiresAt = 0;
 
-    // Broadcast Mode
-    this.broadcastCode = null;
-    this.broadcastId = null;
-    this.broadcastRevision = 0;
+    this.broadcast = new Broadcast(this);
 
     // Buffer for early signaling messages (offers/ICE) arriving before receiver joins socket
     this.pendingSignals = new Map(); // receiverId -> Array<{ type, payload, id }>
@@ -78,26 +76,7 @@ export class Session {
 
     // Internal HTTP endpoint: Broadcast receiver joined via OTP room
     if (url.pathname === '/join-broadcast-receiver') {
-      const body = await readJsonObject(request);
-      const { receiverId, joinToken } = body;
-      if (!receiverId || !joinToken) {
-        return Response.json({ success: false, error: 'Missing receiverId or joinToken' }, { status: 400 });
-      }
-      if (!this.canJoin() || !this.senderSocket || !this.broadcastCode || body.code !== this.broadcastCode) {
-        return Response.json({ success: false, error: 'Broadcast joining window has expired' }, { status: 410 });
-      }
-      if (this.receivers.size + this.pendingDirect >= this.maxBroadcastReceivers) {
-        await this.expireBroadcastCode();
-        return Response.json({
-          success: false,
-          error: `Broadcast session full (max ${this.maxBroadcastReceivers} receivers reached)`,
-        }, { status: 429 });
-      }
-      this.reserveReceiver(receiverId, joinToken);
-      sendWsMessage(this.senderSocket, 'session.receiverMatched', {
-        receiverId, iceServers: body.iceServers, broadcastId: this.broadcastId,
-      });
-      return Response.json({ success: true });
+      return this.broadcast.registerReceiver(request);
     }
 
     // WebSocket upgrade
@@ -260,17 +239,17 @@ export class Session {
       }
 
       case 'session.createBroadcast': {
-        await this.handleCreateBroadcast(msg.id);
+        await this.broadcast.create(msg.id);
         break;
       }
 
       case 'session.regenerateBroadcast': {
-        await this.handleRegenerateBroadcast(msg.id);
+        await this.broadcast.regenerate(msg.id);
         break;
       }
 
       case 'session.invalidateBroadcast': {
-        await this.expireBroadcastCode();
+        await this.broadcast.expire();
         break;
       }
 
@@ -449,57 +428,6 @@ export class Session {
     }, msgId);
   }
 
-  async handleCreateBroadcast(msgId) {
-    if (!this.canJoin()) {
-      sendWsMessage(this.senderSocket, 'error', {
-        code: ERROR_CODES.SESSION_EXPIRED,
-        message: 'Session is not active',
-      }, msgId);
-      return;
-    }
-
-    if (!this.env?.OTP_ROOM) {
-      sendWsMessage(this.senderSocket, 'error', {
-        code: ERROR_CODES.INTERNAL_ERROR,
-        message: 'OTP service unavailable',
-      }, msgId);
-      return;
-    }
-
-    const revision = ++this.broadcastRevision;
-    const sender = this.senderSocket;
-    const iceServers = await generateIceServers(this.sessionId, this.env);
-    if (revision !== this.broadcastRevision || this.senderSocket !== sender) return;
-    const expiresAt = this.joiningExpiresAt;
-    const { code, response: registerRes } = await allocateCode(this.env.OTP_ROOM, this.workerNamespace, (room, candidate) =>
-      room.fetch(new Request('http://internal/register-broadcast', {
-        method: 'POST',
-        body: JSON.stringify({ code: candidate, sessionId: this.sessionId, iceServers, expiresAt }),
-      })));
-
-    if (revision !== this.broadcastRevision || this.senderSocket !== sender || !this.canJoin()) {
-      if (registerRes.ok) await this.retireBroadcast(code);
-      return;
-    }
-    if (!registerRes.ok) {
-      sendWsMessage(this.senderSocket, 'error', {
-        code: ERROR_CODES.INTERNAL_ERROR,
-        message: 'Failed to create broadcast room',
-      }, msgId);
-      return;
-    }
-
-    if (this.broadcastCode) void this.retireBroadcast(this.broadcastCode);
-    this.broadcastCode = code;
-    this.broadcastId = msgId;
-
-    sendWsMessage(this.senderSocket, 'session.broadcastCreated', {
-      code,
-      sessionId: this.sessionId,
-      expiresAt,
-    }, msgId);
-  }
-
   async setupReceiverSocket(serverWs, sessionId, joinToken) {
     const cancelled = this.cancelledJoins.get(joinToken);
     if (cancelled && sessionId === this.sessionId && cancelled.expiresAt > Date.now()) {
@@ -610,49 +538,11 @@ export class Session {
     return false;
   }
 
-  async retireBroadcast(code) {
-    const key = namespacedKey(code, this.workerNamespace);
-    try {
-      const room = lookup(this.env.OTP_ROOM, key);
-      await room?.fetch(new Request('http://internal/expire', { method: 'POST', headers: { 'x-owner': this.sessionId } }));
-    } catch (err) {
-      log.warn('Failed to expire broadcast OTP room', err);
-    }
-  }
-
-  async expireBroadcastCode() {
-    this.broadcastRevision++;
-    const code = this.broadcastCode;
-    this.broadcastCode = null;
-    this.broadcastId = null;
-    if (code) await this.retireBroadcast(code);
-  }
-
-  async handleRegenerateBroadcast(msgId) {
-    if (this.sessionState !== 'ACTIVE') {
-      sendWsMessage(this.senderSocket, 'error', {
-        code: ERROR_CODES.SESSION_EXPIRED,
-        message: 'Session is not active',
-      }, msgId);
-      return;
-    }
-
-    const sender = this.senderSocket;
-    // 1. Expire old broadcast code in OTP room so no new receiver can use it
-    const revision = this.broadcastRevision + 1;
-    await this.expireBroadcastCode();
-
-    // A subsequent invalidate must win even if retiring the old code took time.
-    if (this.senderSocket === sender && this.broadcastRevision === revision) {
-      await this.handleCreateBroadcast(msgId);
-    }
-  }
-
   async handleJoiningTimeout() {
     this.isJoiningExpired = true;
 
     // Expire broadcast room in OTP_ROOM so no new receivers can use code
-    await this.expireBroadcastCode();
+    await this.broadcast.expire();
 
     // If there are still active receivers transferring, keep session alive
     if (this.hasActiveReceivers()) {
@@ -672,7 +562,7 @@ export class Session {
     this.sessionState = 'CLOSED';
     this.senderToken = null;
     this.isJoiningExpired = true;
-    void this.expireBroadcastCode();
+    void this.broadcast.expire();
 
     if (this.sessionTimeout) {
       clearTimeout(this.sessionTimeout);
