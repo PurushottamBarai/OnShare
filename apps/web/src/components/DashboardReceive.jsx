@@ -3,7 +3,7 @@ import { SignalingClient } from '../signaling/SignalingClient.js';
 import { PeerManager } from '../webrtc/PeerManager.js';
 import { ReceiverSink } from '../transfer/receiverSink.js';
 import { useTranslation } from 'react-i18next';
-import { setTransferStatus } from '../utils/transferState.js';
+import { useTransferWarning } from '../hooks/useTransferWarning.js';
 import { APP_CONFIG } from '../config.js';
 
 function formatBytes(bytes) {
@@ -36,6 +36,8 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
   const peerManagerRef = useRef(null);
   const receiverSinkRef = useRef(null);
   const receiverStateRef = useRef(receiverState);
+
+  useTransferWarning(receiverState === 'TRANSFERRING');
 
   useEffect(() => {
     onSessionChange?.(['MATCHED', 'AWAITING_ACCEPT', 'TRANSFERRING', 'TEXT_ACTIVE'].includes(receiverState));
@@ -92,7 +94,6 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
     const senderCancelled = () => {
       if (signalingRef.current !== client || ['DONE', 'DECLINED'].includes(receiverStateRef.current)) return;
       if (receiverStateRef.current === 'TEXT_ACTIVE') onTextSessionEnd?.(true);
-      if (receiverStateRef.current === 'TRANSFERRING') setTransferStatus({ isActive: false, role: 'receiver' });
       cleanup();
       updateReceiverState('CANCELLED');
     };
@@ -100,9 +101,6 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
       if (signalingRef.current !== client) return;
       if (['DONE', 'DECLINED'].includes(receiverStateRef.current)) return;
       if (receiverStateRef.current === 'TEXT_ACTIVE') onTextSessionEnd?.(true);
-      if (receiverStateRef.current === 'TRANSFERRING') {
-        setTransferStatus({ isActive: false, role: 'receiver' });
-      }
       cleanup();
       setIsJoining(false);
       isJoiningRef.current = false;
@@ -323,11 +321,9 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
       dataChannel: pm.dataChannel,
       onProgress: (p) => {
         setTransferProgress(p);
-        setTransferStatus({ isActive: true, role: 'receiver', progress: p.percent });
       },
       onComplete: () => {
         updateReceiverState('DONE');
-        setTransferStatus({ isActive: false, role: 'receiver', progress: 100 });
         try {
           if (typeof window !== 'undefined' && window.sessionStorage) {
             sessionStorage.removeItem('onshare_receiver_code');
@@ -350,7 +346,6 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
         signalingRef.current?.leaveSession('failed');
         cleanup();
         updateReceiverState('FAILED');
-        setTransferStatus({ isActive: false, role: 'receiver' });
         setErrorMessage(err.message || 'File transfer failed');
       },
     });
@@ -380,7 +375,6 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
     if (receiverSinkRef.current) receiverSinkRef.current.cancel();
     else pm?.notifyTransferEnd('cancel');
     pm?.close(true);
-    if (receiverStateRef.current === 'TRANSFERRING') setTransferStatus({ isActive: false, role: 'receiver' });
     initReceiver(true);
     setCancelNotice(true);
   };

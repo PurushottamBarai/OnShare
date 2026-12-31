@@ -47,7 +47,6 @@ const Feedback = lazy(() => import("./routes/Feedback.jsx"));
 const ComponentsShowcase = lazy(
   () => import("./routes/ComponentsShowcase.jsx"),
 );
-import { getTransferStatus } from "./utils/transferState.js";
 
 function LoadingFallback() {
   return (
@@ -150,17 +149,6 @@ export default function App() {
     }
     localStorage.setItem("onshare-theme", theme);
   }, [theme]);
-
-  useEffect(() => {
-    const handleBeforeUnload = (e) => {
-      if (getTransferStatus().isActive) {
-        e.preventDefault();
-        e.returnValue = "";
-      }
-    };
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, []);
 
   const isTransitioningRef = useRef(false);
 

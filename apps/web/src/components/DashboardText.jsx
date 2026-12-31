@@ -4,7 +4,7 @@ import { PeerManager } from '../webrtc/PeerManager.js';
 import { TextSession, MAX_TEXT_CHARACTERS } from '../text/TextSession.js';
 import { generateDeviceLabel } from '../utils/deviceLabel.js';
 import { useTranslation } from 'react-i18next';
-import { setTransferStatus } from '../utils/transferState.js';
+import { useTransferWarning } from '../hooks/useTransferWarning.js';
 import { APP_CONFIG } from '../config.js';
 
 const DashboardText = forwardRef(({ onSessionChange }, ref) => {
@@ -29,6 +29,8 @@ const DashboardText = forwardRef(({ onSessionChange }, ref) => {
   const peerManagersRef = useRef(new Map());
   const textSessionRef = useRef(null);
   const textareaRef = useRef(null);
+
+  useTransferWarning(mode === 'receiver' || receivers.length > 0);
 
   useEffect(() => {
     onSessionChange?.(text.length > 0 || Boolean(broadcastCode) || receivers.length > 0 || mode === 'receiver');
@@ -66,13 +68,11 @@ const DashboardText = forwardRef(({ onSessionChange }, ref) => {
       session.addPeer('sender', pm.textChannel, pm.controlChannel, () => pm.pc?.sctp?.maxMessageSize);
       setCanEdit(session.canEdit);
       setMode('receiver');
-      setTransferStatus({ isActive: true, role: 'text', details: 'Live Text' });
     },
     disconnectReceiver: lost => {
       if (textSessionRef.current?.role !== 'receiver') return;
       textSessionRef.current.destroy();
       textSessionRef.current = null;
-      setTransferStatus({ isActive: false, role: null, details: '' });
       if (lost) {
         setCanEdit(false);
         setMode('disconnected');
@@ -125,7 +125,6 @@ const DashboardText = forwardRef(({ onSessionChange }, ref) => {
       peerManagersRef.current.get(id)?.close();
       peerManagersRef.current.delete(id);
       setReceivers(prev => prev.filter(r => r.id !== id));
-      if (peerManagersRef.current.size === 0) setTransferStatus({ isActive: false });
     };
 
     client.onSenderEnd(() => {
@@ -159,7 +158,6 @@ const DashboardText = forwardRef(({ onSessionChange }, ref) => {
         onChannelsReady: ({ textChannel, controlChannel }) => {
           if (textSessionRef.current) {
             textSessionRef.current.addPeer(receiverId, textChannel, controlChannel, () => pm.pc?.sctp?.maxMessageSize);
-            setTransferStatus({ isActive: true, role: 'text', details: 'Live Text' });
           }
         },
       });

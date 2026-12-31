@@ -1,6 +1,7 @@
 import React from 'react';
 import { it, expect, vi } from 'vitest';
 import { act, fireEvent, render } from '@testing-library/react';
+import { useTransferWarning } from '../src/hooks/useTransferWarning.js';
 import DashboardSend from '../src/components/DashboardSend.jsx';
 import DashboardReceive from '../src/components/DashboardReceive.jsx';
 import DashboardText from '../src/components/DashboardText.jsx';
@@ -9,6 +10,24 @@ import { PeerManager } from '../src/webrtc/PeerManager.js';
 import { SenderPipeline } from '../src/transfer/senderPipeline.js';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => key }) }));
+
+function ActiveTransfers({ sending, receiving }) {
+  useTransferWarning(sending > 0);
+  useTransferWarning(receiving);
+  return null;
+}
+
+it('keeps the leave warning until all active dashboards finish', () => {
+  const warned = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+  const { rerender, unmount } = render(<ActiveTransfers sending={2} receiving />);
+  expect(warned()).toBe(true);
+  rerender(<ActiveTransfers sending={1} receiving={false} />);
+  expect(warned()).toBe(true);
+  rerender(<ActiveTransfers sending={0} receiving />);
+  expect(warned()).toBe(true);
+  unmount();
+  expect(warned()).toBe(false);
+});
 
 it.each([
   ['peer.left', 'removed', 'dashboard.senderCancelled'],
@@ -83,7 +102,10 @@ it('stops an accepted transfer on peer cancellation, releases the slot and ends 
     const pm = init.mock.instances[0];
     const event = type => ({ data: JSON.stringify({ type, transferId: pm.manifestToSend.transferId }) });
     act(() => pm.controlChannel.onmessage(event('accept')));
+    const warned = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    expect(warned()).toBe(true);
     act(() => pm.controlChannel.onmessage(event('cancel')));
+    expect(warned()).toBe(false);
     expect(container.querySelector('[role="status"]').textContent).toContain('dashboard.receiverCancelled');
     expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(cancel).toHaveBeenCalled();

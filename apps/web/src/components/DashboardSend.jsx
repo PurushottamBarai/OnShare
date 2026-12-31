@@ -5,7 +5,7 @@ import { generateDeviceLabel } from '../utils/deviceLabel.js';
 import { SenderPipeline, generateZipFilename, wireSize } from '../transfer/senderPipeline.js';
 import LockoutBanner from './LockoutBanner.jsx';
 import { useTranslation } from 'react-i18next';
-import { setTransferStatus } from '../utils/transferState.js';
+import { useTransferWarning } from '../hooks/useTransferWarning.js';
 import { APP_CONFIG } from '../config.js';
 
 function formatBytes(bytes) {
@@ -43,6 +43,8 @@ export default function DashboardSend({ onSessionChange }) {
 
   const offersRef = useRef(new Map());
 
+  useTransferWarning(receivers.some(receiver => receiver.status === 'sending'));
+
   useEffect(() => {
     onSessionChange?.(files.length > 0 || Boolean(broadcastCode) || receivers.some(r => r.status !== 'done'));
   }, [files.length, broadcastCode, receivers, onSessionChange]);
@@ -74,7 +76,6 @@ export default function DashboardSend({ onSessionChange }) {
     senderPipelinesRef.current.delete(id);
     peerManagersRef.current.get(id)?.close(flushNotice);
     peerManagersRef.current.delete(id);
-    if (!senderPipelinesRef.current.size) setTransferStatus({ isActive: false, role: 'sender' });
   };
 
   const ensureSession = () => {
@@ -146,7 +147,6 @@ export default function DashboardSend({ onSessionChange }) {
                     bytesSent: p.bytesSent || 0,
                     totalSize: p.totalSize || item.totalSize || 0,
                   } : item));
-                  setTransferStatus({ isActive: true, role: 'sender', progress: p.percent });
                 },
                 onComplete: () => {
                   pm.setState('DONE');
@@ -159,7 +159,6 @@ export default function DashboardSend({ onSessionChange }) {
                     speedBps: 0,
                     bytesSent: item.totalSize || 0,
                   } : item));
-                  setTransferStatus({ isActive: false, role: 'sender', progress: 100 });
                 },
                 onError: err => pm.setState('FAILED', err?.message || 'Transfer failed.'),
               });
