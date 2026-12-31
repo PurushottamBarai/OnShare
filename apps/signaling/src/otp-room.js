@@ -1,6 +1,6 @@
-import { checkLimit, recordCodeFailure, rejectionPayload } from './limiter.js';
+import { createBroadcastJoin } from './broadcast-join.js';
 import { parseAndValidateMessage, ERROR_CODES } from '@onshare/protocol';
-import { acceptSocketPair, closeSocket, readJsonObject, namespacedKey, sendWsMessage, createWebSocketResponse, lookup } from './utils.js';
+import { acceptSocketPair, closeSocket, readJsonObject, sendWsMessage, createWebSocketResponse } from './utils.js';
 import { createLogger } from './logger.js';
 import { SERVICE_CONFIG } from './constants.js';
 
@@ -253,10 +253,8 @@ export class OtpRoom {
     }, remainingMs);
     this.expiryTimeout?.unref?.();
 
-    let attempts = [];
-    let joining = false;
+    const joinBroadcast = createBroadcastJoin(this, serverWs, limiterKey);
     serverWs.addEventListener('message', async (event) => {
-      let ownsJoin = false;
       try {
         if (serverWs !== this.receiverSocket) return;
         const msg = parseAndValidateMessage(event.data);
@@ -283,78 +281,9 @@ export class OtpRoom {
             });
             break;
 
-          case 'receiver.joinCode': {
-            const targetCode = msg.payload?.code;
-            const now = Date.now();
-            const limits = SERVICE_CONFIG.session;
-            attempts = attempts.filter(t => t > now - limits.failedCodeWindowMs);
-            if (joining || attempts.length >= limits.maxFailedCodeAttempts) {
-              sendWsMessage(serverWs, 'error', { code: ERROR_CODES.RATE_LIMITED, message: 'Too many attempts' }, msg.id);
-              break;
-            }
-            if (this.roomState !== 'WAITING' || now >= this.expiresAt) break;
-            attempts.push(now);
-            ownsJoin = joining = true;
-            const rejection = await checkLimit(this.env, limiterKey, 'join_broadcast');
-            if (rejection) {
-              sendWsMessage(serverWs, 'error', await rejectionPayload(rejection), msg.id);
-              break;
-            }
-            const otpKey = namespacedKey(targetCode, this.workerNamespace);
-            const targetOtpStub = lookup(this.env.OTP_ROOM, otpKey);
-
-            if (!targetOtpStub) {
-              await recordCodeFailure(this.env, limiterKey);
-              sendWsMessage(serverWs, 'error', {
-                code: ERROR_CODES.OTP_INVALID,
-                message: 'Invalid or expired code',
-              }, msg.id);
-              break;
-            }
-
-            const consumeRes = await targetOtpStub.fetch(new Request('http://internal/join-broadcast'));
-            const consumeData = await readJsonObject(consumeRes);
-
-            if (!consumeRes.ok || !consumeData.success) {
-              if (![400, 404, 410].includes(consumeRes.status)) {
-                sendWsMessage(serverWs, 'error', await rejectionPayload(consumeRes), msg.id);
-                break;
-              }
-              await recordCodeFailure(this.env, limiterKey);
-              sendWsMessage(serverWs, 'error', {
-                code: consumeData.error || ERROR_CODES.OTP_INVALID,
-                message: consumeData.message || 'Invalid or expired code',
-              }, msg.id);
-              break;
-            }
-
-            const { sessionId, joinToken, receiverId, iceServers } = consumeData;
-
-            // Notify target session that a receiver joined
-            if (serverWs !== this.receiverSocket || this.roomState !== 'WAITING') break;
-            const sessionStub = lookup(this.env.SESSION, sessionId);
-            const registration = await sessionStub?.fetch(new Request('http://internal/join-broadcast-receiver', {
-              method: 'POST',
-              body: JSON.stringify({ receiverId, joinToken, code: targetCode, iceServers }),
-            }));
-            const result = registration?.ok && await readJsonObject(registration);
-            if (!result?.success) {
-              sendWsMessage(serverWs, 'error', {
-                code: registration?.status === 429 ? ERROR_CODES.SESSION_FULL : ERROR_CODES.SESSION_EXPIRED,
-                message: 'Broadcast full or unavailable',
-              }, msg.id);
-              break;
-            }
-            if (serverWs !== this.receiverSocket || this.roomState !== 'WAITING') break;
-            this.roomState = 'MATCHED';
-            clearTimeout(this.expiryTimeout);
-            sendWsMessage(serverWs, 'receiver.matched', {
-              sessionId,
-              joinToken,
-              iceServers: iceServers || [],
-            }, msg.id);
+          case 'receiver.joinCode':
+            await joinBroadcast(msg);
             break;
-          }
 
           default:
             // Unexpected messages on OTP socket
@@ -369,8 +298,7 @@ export class OtpRoom {
           code: ERROR_CODES.BAD_MESSAGE,
           message: err.message || 'Malformed message',
         });
-      } finally {
-        if (ownsJoin) joining = false;
+
       }
     });
 
