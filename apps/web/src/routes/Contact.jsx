@@ -42,7 +42,7 @@ export default function Contact() {
   };
 
   return (
-    <main data-testid="route-contact" className="flex-1 flex flex-col w-full bg-bg-base">
+    <div data-testid="route-contact" className="flex-1 flex flex-col w-full bg-bg-base">
       <div className="relative w-full bg-gradient-to-r from-accent-hover to-accent-primary py-20 sm:py-24 text-center">
         <h1 className="text-4xl sm:text-5xl font-bold text-bg-base tracking-wide">
           {t('contactPage.title', 'Contact Us')}
@@ -202,6 +202,6 @@ export default function Contact() {
           </div>
         )}
       </div>
-    </main>
+    </div>
   );
 }

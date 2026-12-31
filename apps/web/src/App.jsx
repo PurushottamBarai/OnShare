@@ -77,6 +77,28 @@ export default function App() {
   const location = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isLangMenuOpen, setIsLangMenuOpen] = useState(false);
+  const langButtonRef = useRef(null);
+  const mobileMenuButtonRef = useRef(null);
+
+  useEffect(() => {
+    if (!isMobileMenuOpen && !isLangMenuOpen) return;
+
+    const handleKeyDown = (event) => {
+      if (event.key !== "Escape") return;
+
+      if (isLangMenuOpen) {
+        setIsLangMenuOpen(false);
+        langButtonRef.current?.focus();
+      }
+      if (isMobileMenuOpen) {
+        setIsMobileMenuOpen(false);
+        mobileMenuButtonRef.current?.focus();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isMobileMenuOpen, isLangMenuOpen]);
 
   useEffect(() => {
     setIsMobileMenuOpen(false);
@@ -231,6 +253,13 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-bg-base text-text-primary transition-colors duration-150">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-text-primary focus:shadow-lg focus:ring-2 focus:ring-accent-primary"
+      >
+        {t("a11y.skipToContent")}
+      </a>
+
       <header className="border-b border-border-subtle bg-bg-surface px-4 sm:px-8 md:px-16 lg:px-28 py-3.5 flex items-center justify-between sticky top-0 z-30 shadow-sm">
         <Link
           to="/"
@@ -246,11 +275,13 @@ export default function App() {
 
         <div className="flex items-center gap-3 sm:gap-6">
           <nav
+            id="primary-navigation"
             className={`${isMobileMenuOpen ? "absolute top-full left-0 w-full flex flex-col bg-bg-surface border-b border-border-subtle shadow-md px-6 py-6 space-y-4 z-40" : "hidden md:flex items-center md:space-x-5 lg:space-x-8"} text-base font-medium`}
           >
             <Link
               to="/send"
               onClick={scrollToTop}
+              aria-current={location.pathname === "/send" || location.pathname === "/" ? "page" : undefined}
               className={`transition-colors ${location.pathname === "/send" || location.pathname === "/" ? "text-accent-primary font-semibold" : "text-text-secondary hover:text-text-primary"}`}
             >
               {t("nav.send")}
@@ -258,6 +289,7 @@ export default function App() {
             <Link
               to="/receive"
               onClick={scrollToTop}
+              aria-current={location.pathname === "/receive" ? "page" : undefined}
               className={`transition-colors ${location.pathname === "/receive" ? "text-accent-primary font-semibold" : "text-text-secondary hover:text-text-primary"}`}
             >
               {t("nav.receive")}
@@ -265,6 +297,7 @@ export default function App() {
             <Link
               to="/text"
               onClick={scrollToTop}
+              aria-current={location.pathname === "/text" ? "page" : undefined}
               className={`transition-colors ${location.pathname === "/text" ? "text-accent-primary font-semibold" : "text-text-secondary hover:text-text-primary"}`}
             >
               {t("nav.textLive")}
@@ -272,13 +305,15 @@ export default function App() {
             <Link
               to="/about"
               onClick={scrollToTop}
-              className={`transition-colors ${location.pathname === "/about" ? "text-accent-primary font-semibold" : "text-text-secondary hover:text-text-primary"}`}
+              aria-current={location.pathname === "/about" || location.pathname === "/about-us" ? "page" : undefined}
+              className={`transition-colors ${location.pathname === "/about" || location.pathname === "/about-us" ? "text-accent-primary font-semibold" : "text-text-secondary hover:text-text-primary"}`}
             >
               {t("nav.about", "About")}
             </Link>
             <Link
               to="/contact"
               onClick={scrollToTop}
+              aria-current={location.pathname === "/contact" ? "page" : undefined}
               className={`transition-colors ${location.pathname === "/contact" ? "text-accent-primary font-semibold" : "text-text-secondary hover:text-text-primary"}`}
             >
               {t("nav.contact")}
@@ -287,9 +322,13 @@ export default function App() {
 
           <div className="relative">
             <button
+              ref={langButtonRef}
+              type="button"
               onClick={() => setIsLangMenuOpen(!isLangMenuOpen)}
               className="flex items-center gap-1.5 sm:gap-2 p-2 sm:px-3 sm:py-1.5 rounded-full border border-border-subtle bg-bg-elevated hover:border-accent-primary transition-colors text-text-primary text-sm font-medium focus:outline-none cursor-pointer"
-              aria-label="Select Language"
+              aria-label={t("a11y.selectLanguage")}
+              aria-expanded={isLangMenuOpen}
+              aria-controls="language-menu"
             >
               <svg
                 className="w-4 h-4 text-accent-primary"
@@ -324,15 +363,22 @@ export default function App() {
               <>
                 <div
                   className="fixed inset-0 z-40"
+                  aria-hidden="true"
                   onClick={() => setIsLangMenuOpen(false)}
                 ></div>
-                <div className="absolute right-0 mt-2 w-48 bg-bg-surface border border-border-subtle rounded-xl shadow-lg z-50 max-h-64 overflow-y-auto custom-scrollbar flex flex-col py-2">
+                <div
+                  id="language-menu"
+                  className="absolute right-0 mt-2 w-48 bg-bg-surface border border-border-subtle rounded-xl shadow-lg z-50 max-h-64 overflow-y-auto custom-scrollbar flex flex-col py-2"
+                >
                   {LANGUAGES.map((lang) => (
                     <button
                       key={lang.code}
+                      type="button"
+                      aria-current={i18n.language === lang.code ? "true" : undefined}
                       onClick={() => {
                         i18n.changeLanguage(lang.code);
                         setIsLangMenuOpen(false);
+                        langButtonRef.current?.focus();
                       }}
                       className={`w-full text-left px-4 py-2 text-sm hover:bg-bg-elevated transition-colors ${i18n.language === lang.code ? "text-accent-primary font-semibold bg-bg-elevated/50" : "text-text-primary"}`}
                     >
@@ -383,9 +429,13 @@ export default function App() {
           </button>
 
           <button
+            ref={mobileMenuButtonRef}
+            type="button"
             className="md:hidden p-2 text-text-secondary hover:text-text-primary focus:outline-none"
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            aria-label="Toggle mobile menu"
+            aria-label={t("a11y.toggleNavigation")}
+            aria-expanded={isMobileMenuOpen}
+            aria-controls="primary-navigation"
           >
             <svg
               className="w-5 h-5"
@@ -413,7 +463,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1 w-full mx-auto relative">
+      <main id="main-content" tabIndex={-1} className="flex-1 w-full mx-auto relative focus:outline-none">
         <div className={isDashboardRoute ? "block w-full" : "hidden"}>
           <Suspense fallback={<LoadingFallback />}>
             <Home />
