@@ -1,4 +1,4 @@
-import { checkLimit, rejectionPayload } from './limiter.js';
+import { checkLimit, recordCodeFailure, rejectionPayload } from './limiter.js';
 import { parseAndValidateMessage, ERROR_CODES } from '@onshare/protocol';
 import { namespacedKey, sendWsMessage, createWebSocketResponse, lookup } from './utils.js';
 import { createLogger } from './logger.js';
@@ -326,9 +326,10 @@ export class OtpRoom {
             const targetOtpStub = lookup(this.env.OTP_ROOM, otpKey);
 
             if (!targetOtpStub) {
+              await recordCodeFailure(this.env, limiterKey);
               sendWsMessage(serverWs, 'error', {
                 code: ERROR_CODES.OTP_INVALID,
-                message: 'OTP service unavailable',
+                message: 'Invalid or expired code',
               }, msg.id);
               break;
             }
@@ -337,6 +338,11 @@ export class OtpRoom {
             const consumeData = await consumeRes.json().catch((err) => { log.warn('Failed to parse OTP consume response', err); return {}; });
 
             if (!consumeRes.ok || !consumeData.success) {
+              if (![400, 404, 410].includes(consumeRes.status)) {
+                sendWsMessage(serverWs, 'error', await rejectionPayload(consumeRes), msg.id);
+                break;
+              }
+              await recordCodeFailure(this.env, limiterKey);
               sendWsMessage(serverWs, 'error', {
                 code: consumeData.error || ERROR_CODES.OTP_INVALID,
                 message: consumeData.message || 'Invalid or expired code',

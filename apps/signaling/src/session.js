@@ -1,3 +1,4 @@
+import { checkLimit, recordCodeFailure, rejectionPayload } from './limiter.js';
 import { parseAndValidateMessage, ERROR_CODES } from '@onshare/protocol';
 import { sendWsMessage, createWebSocketResponse, allocateCode, namespacedKey, lookup } from './utils.js';
 import { generateIceServers } from './turn.js';
@@ -154,6 +155,7 @@ export class Session {
   }
 
   async setupSenderSocket(serverWs, sessionId, url) {
+    this.limiterKey = url.searchParams.get('limiterKey');
     if (this.sessionId) {
       // Reconnected successfully
       if (this.senderGraceTimeout) {
@@ -404,6 +406,12 @@ export class Session {
   }
 
   async consumeDirect(code, msgId, now, sender) {
+    const key = this.limiterKey;
+    const rejection = await checkLimit(this.env, key, 'add_receiver');
+    if (rejection) {
+      sendWsMessage(sender, 'error', await rejectionPayload(rejection), msgId);
+      return;
+    }
     const iceServers = await generateIceServers(this.sessionId, this.env);
     if (this.senderSocket !== sender || this.sessionState !== 'ACTIVE' || Date.now() >= this.joiningExpiresAt) return;
     const otpKey = namespacedKey(code, this.workerNamespace);
@@ -425,7 +433,13 @@ export class Session {
 
     if (this.sessionState !== 'ACTIVE' || this.senderSocket !== sender) return;
     if (!consumeResponse.ok || !result.success) {
+      if (![400, 404, 410].includes(consumeResponse.status)) {
+        sendWsMessage(sender, 'error', await rejectionPayload(consumeResponse), msgId);
+        return;
+      }
       this.failedCodeAttempts.push(now);
+      await recordCodeFailure(this.env, key);
+      if (this.senderSocket !== sender || this.sessionState !== 'ACTIVE') return;
       if (this.failedCodeAttempts.length >= session.maxFailedCodeAttempts) {
         this.sessionLockoutUntil = now + session.failedCodeLockoutMs;
         sendWsMessage(this.senderSocket, 'error', {

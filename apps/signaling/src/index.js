@@ -7,6 +7,7 @@ import { OtpRoom } from './otp-room.js';
 import { Session } from './session.js';
 import { Limiter, checkLimit } from './limiter.js';
 import { allocateCode, namespacedKey, hashAddress, getClientIp, lookup } from './utils.js';
+
 async function clientKey(request, ctx, namespace) {
   return namespacedKey(await hashAddress(getClientIp(request, ctx)), namespace);
 }
@@ -109,8 +110,8 @@ export default {
         }
 
         // Rate check only on new sessions
+        const key = await clientKey(request, ctx, namespace);
         if (!isReconnect) {
-          const key = await clientKey(request, ctx, namespace);
           const rejection = await checkLimit(env, key, 'create_session');
           if (rejection) return rejection;
         }
@@ -119,6 +120,7 @@ export default {
         const targetUrl = new URL(request.url);
         targetUrl.searchParams.set('sessionId', sessionId);
         targetUrl.searchParams.set('role', 'sender');
+        targetUrl.searchParams.set('limiterKey', key);
         targetUrl.searchParams.set('workerNamespace', namespace);
 
         targetUrl.searchParams.set('intent', isReconnect ? 'resume' : 'create');

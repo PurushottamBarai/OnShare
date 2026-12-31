@@ -18,6 +18,15 @@ export async function checkLimit(env, key, action) {
   return response.ok ? null : response;
 }
 
+export async function recordCodeFailure(env, key) {
+  if (!env.LIMITER || !key) return;
+  const limiter = env.LIMITER.get(env.LIMITER.idFromName(key));
+  await limiter.fetch(new Request('http://internal/record', {
+    method: 'POST',
+    body: JSON.stringify({ type: 'failure' }),
+  }));
+}
+
 export async function rejectionPayload(response) {
   if (response.status >= 500) {
     return { code: 'INTERNAL_ERROR', message: 'Service busy. Please try again later.' };

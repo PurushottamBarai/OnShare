@@ -183,6 +183,7 @@ describe('Signaling Service Integration Flows (TRD Section 15)', () => {
     }
     const limiter = [...env.LIMITER.instances.values()][0];
     expect(limiter.broadcastAttempts).toHaveLength(5);
+    expect(limiter.failedAttempts).toHaveLength(5);
     limiter.broadcastAttempts = Array(49).fill(Date.now());
     const checks = await Promise.all([1, 2].map(() => limiter.fetch(post('check', { action: 'join_broadcast' }))));
     expect(checks.filter(r => r.ok)).toHaveLength(1);
@@ -235,6 +236,20 @@ describe('Signaling Service Integration Flows (TRD Section 15)', () => {
     ws.send(serializeMessage('receiver.joinCode', { code }));
     expect((await waitForMessage(ws, 'error')).payload.code).toBe('SESSION_FULL');
     expect(env.OTP_ROOM.instances.get(own).roomState).toBe('WAITING');
+  });
+
+  it('charges failed direct codes to the verified address and checks existing sessions', async () => {
+    const ws = (await open('session?limiterKey=untrusted')).webSocket;
+    await waitForMessage(ws, 'session.created');
+    const [limiter] = env.LIMITER.instances.values();
+    limiter.failedAttempts = Array(199).fill(Date.now());
+    for (const expected of ['OTP_INVALID', 'RATE_LIMITED']) {
+      ws.send(serializeMessage('session.addReceiver', { code: '000000' }));
+      expect((await waitForMessage(ws, 'error')).payload.code).toBe(expected);
+    }
+    expect(limiter.failedAttempts).toHaveLength(200);
+    expect(env.LIMITER.instances.size).toBe(1);
+    expect((await open('session')).status).toBe(429);
   });
 
   it('reserves direct capacity and attempt budget across concurrent calls', async () => {
