@@ -10,6 +10,7 @@ function deepFreeze(value) {
 
 export const APP_CONFIG = deepFreeze({
   signaling: {
+    pendingLeaveTimeoutMs: 5000,
     heartbeatIntervalMs: 20 * 1000,
     maxMissedHeartbeats: 2,
     maxReconnectAttempts: 5,
@@ -23,6 +24,7 @@ export const APP_CONFIG = deepFreeze({
         urls: STUN_URLS,
       },
     ],
+    closeFlushMs: 1500,
     negotiationTimeoutMs: 30000,
     disconnectGraceMs: 5000,
     maxRecoveryAttempts: 3,
@@ -33,6 +35,7 @@ export const APP_CONFIG = deepFreeze({
     manifestRetryMaxMs: 8000,
   },
   transfer: {
+    receiptGraceMs: 5000,
     chunkSize: 64 * 1024,
     blockReadSize: 1024 * 1024,
     progressThrottleMs: 200,
@@ -51,7 +54,9 @@ export const APP_CONFIG = deepFreeze({
     maxZipTotalBytes: 4 * 1024 * 1024 * 1024,
     maxTextCharacters: 500000,
   },
+  text: { syncRetryMs: 1000 },
   ui: {
+    messageTimeoutMs: 15000,
     copiedFeedbackMs: 2000,
     joinTimeoutMs: 10000,
     lockoutTickMs: 1000,

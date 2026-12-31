@@ -168,7 +168,7 @@ export class PeerManager {
     // message. Detach callbacks now and allow the other end to close first.
     if (flushNotice && control && ['connecting', 'open'].includes(control.readyState)) {
       control.onclose = finish;
-      timer = setTimeout(finish, 1500);
+      timer = setTimeout(finish, webrtc.closeFlushMs);
     } else finish();
     if (import.meta.env.DEV) globalThis.__activePeerManagers?.delete(this);
   }

@@ -372,7 +372,7 @@ export class SignalingClient {
     // Cancel can precede the join handshake. Detach this socket so cleanup and
     // the next match cannot close it or receive its late signaling events.
     this.joinSocket = null;
-    const timer = setTimeout(() => this.cleanSocket(socket), 5000);
+    const timer = setTimeout(() => this.cleanSocket(socket), signaling.pendingLeaveTimeoutMs);
     socket.addEventListener('close', () => clearTimeout(timer), { once: true });
     socket.addEventListener('open', () => {
       try {

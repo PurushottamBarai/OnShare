@@ -1,3 +1,4 @@
+import { APP_CONFIG } from '../config.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -29,7 +30,7 @@ export default function MessageForm({ kind }) {
     const controller = new AbortController();
     request.current = controller;
     setStatus('sending');
-    const timeout = setTimeout(() => controller.abort(), 15000);
+    const timeout = setTimeout(() => controller.abort(), APP_CONFIG.ui.messageTimeoutMs);
     try {
       const response = await fetch('/api/feedback', {
         method: 'POST',

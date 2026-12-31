@@ -326,7 +326,7 @@ export class TextSession {
     if (!peer) return;
     peer.incoming = null;
     if (peer.syncTimer) return;
-    peer.syncTimer = setTimeout(() => { peer.syncTimer = null; }, 1000);
+    peer.syncTimer = setTimeout(() => { peer.syncTimer = null; }, APP_CONFIG.text.syncRetryMs);
     this.sendToPeer(peerId, MSG_SYNC_STEP_1, Y.encodeStateVector(this.ydoc));
   }
 

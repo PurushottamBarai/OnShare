@@ -22,7 +22,6 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
   const [joinCode, setJoinCode] = useState('');
   const [joinError, setJoinError] = useState(null);
   const [isJoining, setIsJoining] = useState(false);
-  const isJoiningRef = useRef(false);
   const joinTimeoutRef = useRef(null);
   const codeTimeoutRef = useRef(null);
   const releaseTimeoutRef = useRef(null);
@@ -44,20 +43,19 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
     setReceiverState(newState);
   };
 
-  useEffect(() => {
-    receiverStateRef.current = receiverState;
-  }, [receiverState]);
+  function finishJoining(error = null) {
+    clearTimeout(joinTimeoutRef.current);
+    joinTimeoutRef.current = null;
+    setIsJoining(false);
+    setJoinError(error);
+  }
 
   const initReceiver = (forceNew = false) => {
     cleanup();
     setCode(null);
     setCancelNotice(false);
-    setJoinError(null);
-    if (forceNew) {
-      setJoinCode('');
-      setIsJoining(false);
-      isJoiningRef.current = false;
-    }
+    finishJoining();
+    if (forceNew) setJoinCode('');
     updateReceiverState('CONNECTING');
     setErrorMessage(null);
     setManifest(null);
@@ -81,8 +79,7 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
       if (['DONE', 'DECLINED'].includes(receiverStateRef.current)) return;
       if (receiverStateRef.current === 'TEXT_ACTIVE') onTextSessionEnd?.(true);
       cleanup();
-      setIsJoining(false);
-      isJoiningRef.current = false;
+      finishJoining();
       updateReceiverState('FAILED');
       setErrorMessage(message);
     };
@@ -102,13 +99,7 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
       clearTimeout(codeTimeoutRef.current);
       // Once matched, the code is consumed and cannot be resumed.
       cacheReceiverCode(null);
-      if (joinTimeoutRef.current) {
-        clearTimeout(joinTimeoutRef.current);
-        joinTimeoutRef.current = null;
-      }
-      setIsJoining(false);
-      isJoiningRef.current = false;
-      setJoinError(null);
+      finishJoining();
       updateReceiverState('MATCHED');
 
       peerManagerRef.current = new PeerManager({
@@ -159,14 +150,8 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
     });
 
     listen('error', (payload) => {
-      if (joinTimeoutRef.current) {
-        clearTimeout(joinTimeoutRef.current);
-        joinTimeoutRef.current = null;
-      }
-      if (isJoiningRef.current) {
-        setIsJoining(false);
-        isJoiningRef.current = false;
-        setJoinError(payload.message || 'Invalid or expired code');
+      if (joinTimeoutRef.current !== null) {
+        finishJoining(payload.message || 'Invalid or expired code');
         return;
       }
       fail(payload.message || 'An error occurred.');
@@ -233,24 +218,12 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
     }
     setJoinError(null);
     setIsJoining(true);
-    isJoiningRef.current = true;
-
-    if (joinTimeoutRef.current) {
-      clearTimeout(joinTimeoutRef.current);
-    }
     joinTimeoutRef.current = setTimeout(() => {
-      if (isJoiningRef.current) {
-        setIsJoining(false);
-        isJoiningRef.current = false;
-        setJoinError('Connecting timed out. Please check the code and ensure the sender is active.');
-      }
+      finishJoining('Connecting timed out. Please check the code and ensure the sender is active.');
     }, APP_CONFIG.ui.joinTimeoutMs);
 
     if (!signalingRef.current?.joinBroadcast(cleanCode)) {
-      clearTimeout(joinTimeoutRef.current);
-      isJoiningRef.current = false;
-      setIsJoining(false);
-      setJoinError('Could not connect. Please try again.');
+      finishJoining('Could not connect. Please try again.');
     }
   };
 
@@ -286,7 +259,7 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
         pm.onControlMessage = data => {
           if (data.type === 'complete_ack' && data.transferId === manifest.transferId) release();
         };
-        releaseTimeoutRef.current = setTimeout(release, 5000);
+        releaseTimeoutRef.current = setTimeout(release, APP_CONFIG.transfer.receiptGraceMs);
       },
       onError: (err) => {
         signalingRef.current?.leaveSession('failed');
