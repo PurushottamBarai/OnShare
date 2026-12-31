@@ -1,3 +1,4 @@
+import { formatBytes } from '../utils/formatBytes.js';
 import { BroadcastToggle, SharingControls } from './SharingControls.jsx';
 import { useSharingControls } from '../hooks/useSharingControls.js';
 import React, { useState, useEffect, useRef } from 'react';
@@ -8,14 +9,6 @@ import { SenderPipeline, generateZipFilename, wireSize } from '../transfer/sende
 import { useTranslation } from 'react-i18next';
 import { useTransferWarning } from '../hooks/useTransferWarning.js';
 import { APP_CONFIG } from '../config.js';
-
-function formatBytes(bytes) {
-  if (!bytes || bytes === 0) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
-}
 
 export const MAX_SINGLE_FILE_BYTES = APP_CONFIG.limits.maxSingleFileBytes;
 export const MAX_ZIP_TOTAL_BYTES = APP_CONFIG.limits.maxZipTotalBytes;
@@ -222,16 +215,10 @@ export default function DashboardSend({ onSessionChange }) {
     if (!newFiles || newFiles.length === 0) return;
     setFileError(null);
 
-    const oversizedFile = newFiles.find(f => (f.size || 0) > MAX_SINGLE_FILE_BYTES);
-    if (oversizedFile) {
-      setFileError(t('dashboard.fileCapacityExceeded', 'File capacity exceeded, Max Capacity 40GB'));
-      return;
-    }
-
     const candidateFiles = [...files, ...newFiles];
-    const totalBytes = candidateFiles.reduce((acc, f) => acc + (f.size || 0), 0);
+    const totalBytes = wireSize(candidateFiles);
 
-    if (totalBytes > MAX_SINGLE_FILE_BYTES) {
+    if (candidateFiles.some(file => file.size > MAX_SINGLE_FILE_BYTES)) {
       setFileError(t('dashboard.fileCapacityExceeded', 'File capacity exceeded, Max Capacity 40GB'));
       return;
     }

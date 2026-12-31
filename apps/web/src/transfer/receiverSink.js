@@ -6,6 +6,15 @@ import { APP_CONFIG } from '../config.js';
 const log = createLogger('ReceiverSink');
 const { transfer } = APP_CONFIG;
 
+function canSaveToDisk() {
+  return typeof window !== 'undefined' && typeof window.showSaveFilePicker === 'function';
+}
+
+export function requiresDiskSave(manifest) {
+  if (manifest?.mode !== 'files' || canSaveToDisk()) return false;
+  return (manifest.wireSize ?? manifest.totalSize) > transfer.maxMemoryDownloadBytes;
+}
+
 export class ReceiverSink {
   constructor({
     manifest,
@@ -106,7 +115,7 @@ export class ReceiverSink {
         (this.manifest.wireSize !== undefined && this.manifest.wireSize !== this.totalBytesExpected)) {
       throw new Error('Invalid file manifest');
     }
-    if (typeof window !== 'undefined' && typeof window.showSaveFilePicker === 'function') {
+    if (canSaveToDisk()) {
       try {
         const handle = await window.showSaveFilePicker({ suggestedName: this.suggestedFilename });
         if (this.isCancelled) return false;

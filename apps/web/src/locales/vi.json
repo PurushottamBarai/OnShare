@@ -107,7 +107,7 @@
     "connectionFailed": "Kết nối thất bại.",
     "fileCapacityExceeded": "Vượt quá dung lượng (tối đa 40 GB).",
     "zipCapacityExceeded": "Nhiều tệp sẽ nén thành ZIP (tối đa 4 GB).",
-    "largeFileNotice": "Tệp lớn: Dung lượng trên 2 GB, khuyến nghị dùng Chrome hoặc Edge.",
+    "largeFileNotice": "Tệp lớn: Dung lượng trên {{limit}}, khuyến nghị dùng Chrome hoặc Edge.",
     "textLimitNotice": "Đã đạt giới hạn văn bản (500.000 ký tự).",
     "liveNotepad": "Sổ Ghi Chép Trực Tiếp",
     "broadcastMode": "Chế Độ Phát Sóng",

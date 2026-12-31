@@ -107,7 +107,7 @@
     "connectionFailed": "Помилка підключення.",
     "fileCapacityExceeded": "Перевищено місткість (макс. 40 ГБ).",
     "zipCapacityExceeded": "Декілька файлів пакуються в ZIP (до 4 ГБ). Більші файли надсилайте окремо.",
-    "largeFileNotice": "Великий файл: передача понад 2 ГБ. Рекомендовано Chrome або Edge.",
+    "largeFileNotice": "Великий файл: передача понад {{limit}}. Рекомендовано Chrome або Edge.",
     "textLimitNotice": "Ліміт тексту (500 000 символів).",
     "liveNotepad": "Блокнот Онлайн",
     "broadcastMode": "Режим Трансляції",

@@ -107,7 +107,7 @@
     "connectionFailed": "Spojení se nezdařilo.",
     "fileCapacityExceeded": "Překročena kapacita (max. 40 GB).",
     "zipCapacityExceeded": "Více souborů se balí do ZIP (max. 4 GB). Větší soubory posílejte samostatně.",
-    "largeFileNotice": "Velký soubor: Přenos přesahuje 2 GB. Doporučujeme Chrome nebo Edge.",
+    "largeFileNotice": "Velký soubor: Přenos přesahuje {{limit}}. Doporučujeme Chrome nebo Edge.",
     "textLimitNotice": "Limit textu vyčerpán (500 000 znaků).",
     "liveNotepad": "Živý Poznámkový Blok",
     "broadcastMode": "Režim Vysílání",

@@ -107,7 +107,7 @@
     "connectionFailed": "Bağlantı başarısız.",
     "fileCapacityExceeded": "Kapasite aşıldı (maks. 40 GB).",
     "zipCapacityExceeded": "Birden fazla dosya ZIP olarak paketlenir (maks. 4 GB). Büyük dosyaları tek tek gönderin.",
-    "largeFileNotice": "Büyük dosya: 2 GB üzeri aktarım. Chrome veya Edge önerilir.",
+    "largeFileNotice": "Büyük dosya: {{limit}} üzeri aktarım. Chrome veya Edge önerilir.",
     "textLimitNotice": "Metin sınırı aşıldı (500.000 karakter).",
     "liveNotepad": "Canlı Not Defteri",
     "broadcastMode": "Yayın Modu",

@@ -50,7 +50,6 @@ export const APP_CONFIG = deepFreeze({
     maxSingleFileBytes: 40 * 1024 * 1024 * 1024,
     maxZipTotalBytes: 4 * 1024 * 1024 * 1024,
     maxTextCharacters: 500000,
-    largeFileWarningBytes: 2 * 1024 * 1024 * 1024,
   },
   ui: {
     copiedFeedbackMs: 2000,

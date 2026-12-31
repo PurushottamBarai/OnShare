@@ -107,7 +107,7 @@
     "connectionFailed": "การเชื่อมต่อล้มเหลว",
     "fileCapacityExceeded": "ขนาดไฟล์เกินกำหนด (สูงสุด 40 GB)",
     "zipCapacityExceeded": "หลายไฟล์จะถูกรวมเป็น ZIP (สูงสุด 4 GB)",
-    "largeFileNotice": "ไฟล์ขนาดใหญ่: เกิน 2 GB แนะนำให้ใช้ Chrome หรือ Edge",
+    "largeFileNotice": "ไฟล์ขนาดใหญ่: เกิน {{limit}} แนะนำให้ใช้ Chrome หรือ Edge",
     "textLimitNotice": "ข้อความเต็มขีดจำกัดแล้ว (500,000 ตัวอักษร)",
     "liveNotepad": "สมุดโน้ตสด",
     "broadcastMode": "โหมดบรอดแคสต์",

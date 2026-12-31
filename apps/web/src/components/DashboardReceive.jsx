@@ -1,20 +1,13 @@
+import { formatBytes } from '../utils/formatBytes.js';
 import { useClipboard } from '../hooks/useClipboard.js';
 import { cacheReceiverCode, readReceiverCode } from '../utils/browserStorage.js';
 import React, { useState, useEffect, useRef } from 'react';
 import { SignalingClient } from '../signaling/SignalingClient.js';
 import { PeerManager } from '../webrtc/PeerManager.js';
-import { ReceiverSink } from '../transfer/receiverSink.js';
+import { ReceiverSink, requiresDiskSave } from '../transfer/receiverSink.js';
 import { useTranslation } from 'react-i18next';
 import { useTransferWarning } from '../hooks/useTransferWarning.js';
 import { APP_CONFIG } from '../config.js';
-
-function formatBytes(bytes) {
-  if (!bytes || bytes === 0) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
-}
 
 export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd, onTextManifest, onSessionChange }) {
   const { t } = useTranslation();
@@ -261,8 +254,10 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
     }
   };
 
-  const handleAccept = async () => {
-    if (!peerManagerRef.current || receiverSinkRef.current) return;
+  const diskRequired = requiresDiskSave(manifest);
+
+  const handleAccept = () => {
+    if (diskRequired || !peerManagerRef.current || receiverSinkRef.current) return;
 
     const pm = peerManagerRef.current;
     if (pm.receivedTransferId !== manifest?.transferId) return;
@@ -499,17 +494,16 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
                   <p className="text-xs text-text-secondary">{manifest.senderLabel}</p>
                 )}
               </div>
-              {manifest.totalSize > APP_CONFIG.limits.largeFileWarningBytes && !(typeof window !== 'undefined' && 'showSaveFilePicker' in window) && (
-                <div className="text-xs p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-text-secondary leading-relaxed">
-                  <span className="font-semibold text-amber-600 dark:text-amber-400">Large File Notice:</span>{' '}
-                  {t('dashboard.largeFileNotice', 'This transfer exceeds 2GB. Desktop Chrome, Edge, or Brave is recommended for direct-to-disk saving to prevent browser memory limits.')}
+              {diskRequired && (
+                <div role="alert" className="text-xs p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-text-secondary leading-relaxed">
+                  {t('dashboard.largeFileNotice', { limit: APP_CONFIG.transfer.maxMemoryDownloadBytes / (1024 * 1024) + ' MiB' })}
                 </div>
               )}
               <div className="flex gap-2">
                 <button data-testid="receive-decline-btn" onClick={handleDecline} className="flex-1 py-1.5 rounded text-sm font-medium bg-bg-elevated border border-border-subtle text-text-primary hover:text-status-error transition-colors cursor-pointer">
                   {t('common.decline')}
                 </button>
-                <button data-testid="receive-accept-btn" onClick={handleAccept} className="flex-1 py-1.5 rounded text-sm font-medium bg-accent-primary text-bg-base hover:bg-accent-hover transition-colors cursor-pointer">
+                <button data-testid="receive-accept-btn" onClick={handleAccept} disabled={diskRequired} className="disabled:opacity-50 disabled:cursor-not-allowed flex-1 py-1.5 rounded text-sm font-medium bg-accent-primary text-bg-base hover:bg-accent-hover transition-colors cursor-pointer">
                   {t('common.accept')}
                 </button>
               </div>
@@ -528,7 +522,7 @@ export default function DashboardReceive({ onTextSessionActive, onTextSessionEnd
               <span className="w-2.5 h-2.5 rounded-full bg-status-success animate-pulse" />
               Live Text Session Active
             </div>
-            <p className="text-xs text-text-secondary">Connected with sender. Switch to the Text Live tab to chat.</p>
+            <p className="text-xs text-text-secondary">Connected with sender. Switch to the Live Text tab to chat.</p>
             <button
               type="button"
               onClick={() => {

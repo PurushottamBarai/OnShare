@@ -107,7 +107,7 @@
     "connectionFailed": "Połączenie nie powiodło się.",
     "fileCapacityExceeded": "Przekroczono pojemność (maks. 40 GB).",
     "zipCapacityExceeded": "Wiele plików jest pakowanych do ZIP (maks. 4 GB). Większe pliki wysyłaj pojedynczo.",
-    "largeFileNotice": "Duży plik: Transfer przekracza 2 GB. Zalecana przeglądarka Chrome lub Edge.",
+    "largeFileNotice": "Duży plik: Transfer przekracza {{limit}}. Zalecana przeglądarka Chrome lub Edge.",
     "textLimitNotice": "Osiągnięto limit tekstu (500 000 znaków). Użyj zakładki Wyślij Pliki.",
     "liveNotepad": "Notatnik na Żywo",
     "broadcastMode": "Tryb Rozgłaszania",

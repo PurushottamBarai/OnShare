@@ -107,7 +107,7 @@
     "connectionFailed": "இணைப்பு தோல்வியடைந்தது.",
     "fileCapacityExceeded": "அளவு வரம்பைத் தாண்டியது (அதிகபட்சம் 40 GB).",
     "zipCapacityExceeded": "பல கோப்புகள் ZIP ஆக மாற்றப்படும் (அதிகபட்சம் 4 GB).",
-    "largeFileNotice": "பெரிய கோப்பு: 2 GB-க்கு மேல் உள்ளதால் Chrome அல்லது Edge பரிந்துரைக்கப்படுகிறது.",
+    "largeFileNotice": "பெரிய கோப்பு: {{limit}}-க்கு மேல் உள்ளதால் Chrome அல்லது Edge பரிந்துரைக்கப்படுகிறது.",
     "textLimitNotice": "உரை வரம்பு முடிந்தது (500,000 எழுத்துகள்).",
     "liveNotepad": "நேரலை நோட்பேட்",
     "broadcastMode": "ஒளிபரப்புப் பயன்முறை",

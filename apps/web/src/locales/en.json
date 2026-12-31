@@ -77,7 +77,7 @@
     "connectionFailed": "Connection failed.",
     "fileCapacityExceeded": "File capacity exceeded, Max Capacity 40GB",
     "zipCapacityExceeded": "Multiple files are zipped (Max 4GB). Please send files larger than 4GB individually (up to 40GB).",
-    "largeFileNotice": "Large File Notice: This transfer exceeds 2GB. Desktop Chrome, Edge, or Brave is recommended for direct-to-disk saving to prevent browser memory limits.",
+    "largeFileNotice": "This browser can receive up to {{limit}} in memory. To accept this transfer, open OnShare in a desktop browser that supports saving directly to disk.",
     "textLimitNotice": "Maximum text limit reached (500,000 characters). For larger documents, please use the Send Files tab (up to 40GB).",
     "liveNotepad": "Live Notepad",
     "broadcastMode": "Broadcast Mode",

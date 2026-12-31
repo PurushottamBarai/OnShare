@@ -107,7 +107,7 @@
     "connectionFailed": "Verbinding mislukt.",
     "fileCapacityExceeded": "Bestandscapaciteit overschreden (max. 40 GB).",
     "zipCapacityExceeded": "Meerdere bestanden worden gezipt (max. 4 GB). Verstuur grotere bestanden apart.",
-    "largeFileNotice": "Groot bestand: Overdracht overschrijdt 2 GB. Chrome of Edge aanbevolen.",
+    "largeFileNotice": "Groot bestand: Overdracht overschrijdt {{limit}}. Chrome of Edge aanbevolen.",
     "textLimitNotice": "Tekstlimiet bereikt (500.000 tekens). Gebruik voor grotere documenten Bestanden Verzenden.",
     "liveNotepad": "Live Kladblok",
     "broadcastMode": "Uitzendmodus",

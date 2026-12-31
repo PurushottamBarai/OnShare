@@ -107,7 +107,7 @@
     "connectionFailed": "Nabigo ang koneksyon.",
     "fileCapacityExceeded": "Lumampas sa kapasidad (hanggang 40 GB).",
     "zipCapacityExceeded": "Maramihang mga file ay gagawing ZIP (hanggang 4 GB).",
-    "largeFileNotice": "Malaking file: Higit sa 2 GB, inirerekomenda ang Chrome o Edge.",
+    "largeFileNotice": "Malaking file: Higit sa {{limit}}, inirerekomenda ang Chrome o Edge.",
     "textLimitNotice": "Naabot na ang limitasyon sa teksto (500,000 karakter).",
     "liveNotepad": "Live Notepad",
     "broadcastMode": "Broadcast Mode",

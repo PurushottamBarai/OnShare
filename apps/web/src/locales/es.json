@@ -107,7 +107,7 @@
     "connectionFailed": "Error de conexión.",
     "fileCapacityExceeded": "Capacidad de archivo excedida, límite máximo 40 GB.",
     "zipCapacityExceeded": "Varios archivos se comprimen en ZIP (máx. 4 GB). Envíe archivos mayores a 4 GB individualmente.",
-    "largeFileNotice": "Aviso de archivo grande: Esta transferencia supera los 2 GB. Se recomienda Chrome, Edge o Brave en escritorio.",
+    "largeFileNotice": "Aviso de archivo grande: Esta transferencia supera los {{limit}}. Se recomienda Chrome, Edge o Brave en escritorio.",
     "textLimitNotice": "Límite máximo de texto alcanzado (500,000 caracteres). Para documentos más grandes, use Enviar Archivos.",
     "liveNotepad": "Bloc de Notas en Vivo",
     "broadcastMode": "Modo Difusión",

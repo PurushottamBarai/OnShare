@@ -107,7 +107,7 @@
     "connectionFailed": "연결에 실패했습니다.",
     "fileCapacityExceeded": "용량 초과 (최대 40 GB).",
     "zipCapacityExceeded": "여러 파일은 ZIP으로 묶입니다 (최대 4 GB). 대용량은 개별 전송하세요.",
-    "largeFileNotice": "대용량 알림: 2 GB 초과 전송 시 Chrome 또는 Edge 권장.",
+    "largeFileNotice": "대용량 알림: {{limit}} 초과 전송 시 Chrome 또는 Edge 권장.",
     "textLimitNotice": "텍스트 한도 도달 (500,000자).",
     "liveNotepad": "실시간 메모장",
     "broadcastMode": "브로드캐스트 모드",

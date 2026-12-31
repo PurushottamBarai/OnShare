@@ -107,7 +107,7 @@
     "connectionFailed": "Sambungan gagal.",
     "fileCapacityExceeded": "Kapasiti fail melebihi had (maks. 40 GB).",
     "zipCapacityExceeded": "Banyak fail akan dizipkan (maks. 4 GB).",
-    "largeFileNotice": "Fail besar: Melebihi 2 GB disyorkan menggunakan Chrome atau Edge.",
+    "largeFileNotice": "Fail besar: Melebihi {{limit}} disyorkan menggunakan Chrome atau Edge.",
     "textLimitNotice": "Had teks dicapai (500,000 aksara).",
     "liveNotepad": "Buku Nota Langsung",
     "broadcastMode": "Mod Siaran",

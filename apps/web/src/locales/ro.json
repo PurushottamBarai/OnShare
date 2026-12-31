@@ -107,7 +107,7 @@
     "connectionFailed": "Conexiunea a eșuat.",
     "fileCapacityExceeded": "Capacitate depășită (max. 40 GB).",
     "zipCapacityExceeded": "Fișierele multiple sunt arhivate ZIP (max. 4 GB). Trimiteți fișierele mari individual.",
-    "largeFileNotice": "Fișier mare: Transferul depășește 2 GB. Se recomandă Chrome sau Edge.",
+    "largeFileNotice": "Fișier mare: Transferul depășește {{limit}}. Se recomandă Chrome sau Edge.",
     "textLimitNotice": "Limită de text atinsă (500.000 caractere).",
     "liveNotepad": "Notițe în Timp Real",
     "broadcastMode": "Mod Difuzare",
