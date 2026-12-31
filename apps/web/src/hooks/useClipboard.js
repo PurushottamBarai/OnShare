@@ -4,28 +4,29 @@ import { APP_CONFIG } from '../config.js';
 export function useClipboard(value) {
   const [status, setStatus] = useState(null);
   const timer = useRef(null);
-  const sequence = useRef(0);
+  const pending = useRef(null);
 
   useEffect(() => {
     setStatus(null);
     return () => {
-      sequence.current++;
+      pending.current = null;
       clearTimeout(timer.current);
     };
   }, [value]);
 
   async function copy() {
     if (!value) return;
-    const attempt = ++sequence.current;
+    const attempt = Symbol();
+    pending.current = attempt;
     clearTimeout(timer.current);
     setStatus(null);
     try {
       await navigator.clipboard.writeText(value);
-      if (attempt === sequence.current) setStatus('copied');
+      if (attempt === pending.current) setStatus('copied');
     } catch {
-      if (attempt === sequence.current) setStatus('failed');
+      if (attempt === pending.current) setStatus('failed');
     }
-    if (attempt === sequence.current) {
+    if (attempt === pending.current) {
       timer.current = setTimeout(() => setStatus(null), APP_CONFIG.ui.copiedFeedbackMs);
     }
   }
