@@ -131,9 +131,6 @@ button {
 @media (forced-colors: active) {
   .brand-logo { forced-color-adjust: none; background-color: LinkText; }
 }
-@media (min-width: 768px) {
-  #primary-navigation[data-dashboard="true"] > a:nth-child(-n+3) { display: none; }
-}
 
 .share-hero {
   width: min(100%, 1192px);

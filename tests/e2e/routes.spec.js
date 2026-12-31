@@ -33,6 +33,33 @@ test.describe('Route shell placeholder rendering', () => {
 });
 
 test.describe('Home Screen & Theme Verification', () => {
+  test('keeps the same header links across pages and screen sizes', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.goto('/');
+    const nav = page.locator('#primary-navigation');
+    const menu = page.locator('button[aria-controls="primary-navigation"]');
+    const links = nav.locator('a:visible');
+    const paths = ['/send', '/receive', '/text', '/about', '/contact'];
+    const checkLinks = async () => {
+      await expect(links).toHaveCount(paths.length);
+      expect(await links.evaluateAll(items => items.map(item => item.pathname))).toEqual(paths);
+    };
+    await checkLinks();
+    await nav.locator('a[href="/about"]').click();
+    await expect(nav.locator('[aria-current="page"]')).toHaveAttribute('href', '/about');
+    await checkLinks();
+    await page.setViewportSize({ width: 375, height: 720 });
+    await expect(nav).toBeHidden();
+    await menu.click();
+    await checkLinks();
+    await nav.locator('a[href="/send"]').click();
+    await expect(nav).toBeHidden();
+    await menu.click();
+    await checkLinks();
+    await nav.locator('a[href="/send"]').click();
+    await expect(nav).toBeHidden();
+  });
+
   test('shows a receive code and static heading on narrow screens', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 720 });
     await page.goto('/receive');

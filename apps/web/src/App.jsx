@@ -245,6 +245,7 @@ export default function App() {
   };
 
   const scrollToTop = () => {
+    setIsMobileMenuOpen(false);
     if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -262,7 +263,7 @@ export default function App() {
         {t("a11y.skipToContent")}
       </a>
 
-      <header className="border-b border-border-subtle bg-bg-surface px-4 sm:px-8 md:px-16 lg:px-28 py-3.5 flex items-center justify-between sticky top-0 z-30 shadow-sm">
+      <header className="border-b border-border-subtle bg-bg-surface px-4 sm:px-8 md:px-16 xl:px-28 py-3.5 flex items-center justify-between sticky top-0 z-30 shadow-sm">
         <Link
           to="/"
           onClick={scrollToTop}
@@ -274,8 +275,7 @@ export default function App() {
         <div className="flex items-center gap-3 sm:gap-6">
           <nav
             id="primary-navigation"
-            data-dashboard={isDashboardRoute}
-            className={`${isMobileMenuOpen ? "absolute top-full left-0 w-full flex flex-col bg-bg-surface border-b border-border-subtle shadow-md px-6 py-6 space-y-4 z-40" : "hidden md:flex items-center md:space-x-5 lg:space-x-8"} text-base font-medium`}
+            className={`${isMobileMenuOpen ? "flex" : "hidden"} absolute top-full left-0 w-full flex-col gap-4 bg-bg-surface border-b border-border-subtle shadow-md px-6 py-6 z-40 text-base font-medium lg:static lg:flex lg:w-auto lg:flex-row lg:items-center lg:gap-5 lg:border-0 lg:p-0 lg:shadow-none xl:gap-8`}
           >
             <Link
               to="/send"
@@ -430,7 +430,7 @@ export default function App() {
           <button
             ref={mobileMenuButtonRef}
             type="button"
-            className="md:hidden p-2 text-text-secondary hover:text-text-primary focus:outline-none"
+            className="lg:hidden p-2 text-text-secondary hover:text-text-primary focus:outline-none"
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
             aria-label={t("a11y.toggleNavigation")}
             aria-expanded={isMobileMenuOpen}
