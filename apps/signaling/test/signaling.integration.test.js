@@ -252,6 +252,19 @@ describe('Signaling Service Integration Flows (TRD Section 15)', () => {
     expect((await open('session')).status).toBe(429);
   });
 
+  it('rejects new joins exactly at the deadline, even before the timer runs', async () => {
+    const ws = (await open('session')).webSocket;
+    const { sessionId } = (await waitForMessage(ws, 'session.created')).payload;
+    const session = env.SESSION.instances.get(sessionId);
+    const deadline = Date.now() + 1000;
+    session.joiningExpiresAt = deadline;
+    vi.spyOn(Date, 'now').mockReturnValue(deadline);
+    for (const [type, payload] of [['session.addReceiver', { code: '123456' }], ['session.createBroadcast', {}]]) {
+      ws.send(serializeMessage(type, payload));
+      expect((await waitForMessage(ws, 'error')).payload.code).toBe('SESSION_EXPIRED');
+    }
+  });
+
   it('reserves direct capacity and attempt budget across concurrent calls', async () => {
     const sender = (await open('session')).webSocket;
     const { sessionId } = (await waitForMessage(sender, 'session.created')).payload;

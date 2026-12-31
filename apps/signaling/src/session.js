@@ -47,11 +47,15 @@ export class Session {
 
     // Broadcast Mode
     this.broadcastCode = null;
-    this.broadcastExpiresAt = 0;
+    this.broadcastId = null;
     this.broadcastRevision = 0;
 
     // Buffer for early signaling messages (offers/ICE) arriving before receiver joins socket
     this.pendingSignals = new Map(); // receiverId -> Array<{ type, payload, id }>
+  }
+
+  canJoin(now = Date.now()) {
+    return this.sessionState === 'ACTIVE' && !this.isJoiningExpired && now < this.joiningExpiresAt;
   }
 
   canEvict() {
@@ -79,9 +83,7 @@ export class Session {
       if (!receiverId || !joinToken) {
         return Response.json({ success: false, error: 'Missing receiverId or joinToken' }, { status: 400 });
       }
-      if (this.sessionState !== 'ACTIVE' || !this.senderSocket || !this.broadcastCode ||
-          body.code !== this.broadcastCode || this.isJoiningExpired || Date.now() >= this.broadcastExpiresAt ||
-          Date.now() >= this.joiningExpiresAt) {
+      if (!this.canJoin() || !this.senderSocket || !this.broadcastCode || body.code !== this.broadcastCode) {
         return Response.json({ success: false, error: 'Broadcast joining window has expired' }, { status: 410 });
       }
       if (this.receivers.size + this.pendingDirect >= this.maxBroadcastReceivers) {
@@ -331,7 +333,7 @@ export class Session {
     const now = Date.now();
 
     // 1. Check session state and joining window
-    if (this.sessionState !== 'ACTIVE' || this.isJoiningExpired || (this.joiningExpiresAt && now > this.joiningExpiresAt)) {
+    if (!this.canJoin(now)) {
       sendWsMessage(this.senderSocket, 'error', {
         code: ERROR_CODES.SESSION_EXPIRED,
         message: 'Session joining window has expired',
@@ -396,7 +398,7 @@ export class Session {
       return;
     }
     const iceServers = await generateIceServers(this.sessionId, this.env);
-    if (this.senderSocket !== sender || this.sessionState !== 'ACTIVE' || Date.now() >= this.joiningExpiresAt) return;
+    if (this.senderSocket !== sender || !this.canJoin()) return;
     const otpKey = namespacedKey(code, this.workerNamespace);
     const otpStub = lookup(this.env.OTP_ROOM, otpKey);
 
@@ -448,7 +450,7 @@ export class Session {
   }
 
   async handleCreateBroadcast(msgId) {
-    if (this.sessionState !== 'ACTIVE' || this.isJoiningExpired || Date.now() >= this.joiningExpiresAt) {
+    if (!this.canJoin()) {
       sendWsMessage(this.senderSocket, 'error', {
         code: ERROR_CODES.SESSION_EXPIRED,
         message: 'Session is not active',
@@ -475,7 +477,7 @@ export class Session {
         body: JSON.stringify({ code: candidate, sessionId: this.sessionId, iceServers, expiresAt }),
       })));
 
-    if (revision !== this.broadcastRevision || this.senderSocket !== sender || this.sessionState !== 'ACTIVE') {
+    if (revision !== this.broadcastRevision || this.senderSocket !== sender || !this.canJoin()) {
       if (registerRes.ok) await this.retireBroadcast(code);
       return;
     }
@@ -490,7 +492,6 @@ export class Session {
     if (this.broadcastCode) void this.retireBroadcast(this.broadcastCode);
     this.broadcastCode = code;
     this.broadcastId = msgId;
-    this.broadcastExpiresAt = expiresAt;
 
     sendWsMessage(this.senderSocket, 'session.broadcastCreated', {
       code,
