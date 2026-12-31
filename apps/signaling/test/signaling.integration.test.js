@@ -755,7 +755,6 @@ describe('Signaling Service Integration Flows (TRD Section 15)', () => {
       sessionStub.instance.receivers.set(`mock_recv_${i}`, {
         joinToken: `token_${i}`,
         socket: null,
-        state: 'WAITING_ACCEPT',
       });
     }
 

@@ -1,3 +1,4 @@
+import { attachReceiver, relayToReceiver } from './receiver-socket.js';
 import { Broadcast } from './broadcast.js';
 import { checkLimit, recordCodeFailure, rejectionPayload } from './limiter.js';
 import { parseAndValidateMessage, ERROR_CODES } from '@onshare/protocol';
@@ -23,9 +24,8 @@ export class Session {
     this.senderToken = null;
     this.senderSocket = null;
     this.mode = 'files'; // 'files' | 'text'
-    this.sessionState = 'CREATED'; // 'CREATED' | 'ACTIVE' | 'CLOSING' | 'CLOSED'
+    this.sessionState = 'CREATED'; // 'CREATED' | 'ACTIVE' | 'CLOSED'
 
-    // Receivers map: receiverId -> { joinToken, socket, state, matchedAt }
     this.receivers = new Map();
     this.cancelledJoins = new Map();
     this.pendingDirect = 0;
@@ -109,7 +109,7 @@ export class Session {
     if (role === 'sender') {
       await this.setupSenderSocket(server, sessionId, url);
     } else if (role === 'receiver') {
-      await this.setupReceiverSocket(server, sessionId, joinToken);
+      this.setupReceiverSocket(server, sessionId, joinToken);
     } else {
       server.close(1008, 'Unknown role');
       return new Response('Invalid role', { status: 400 });
@@ -194,7 +194,7 @@ export class Session {
   }
 
   reserveReceiver(receiverId, joinToken) {
-    const entry = { joinToken, socket: null, state: 'CONNECTING', matchedAt: Date.now() };
+    const entry = { joinToken, socket: null };
     this.receivers.set(receiverId, entry);
     entry.timer = setTimeout(() => {
       if (this.receivers.get(receiverId) === entry && !entry.socket) this.releaseReceiver(receiverId, 'timeout');
@@ -255,40 +255,9 @@ export class Session {
 
       case 'signal.offer':
       case 'signal.answer':
-      case 'signal.ice': {
-        const { to, payload } = msg.payload;
-        const receiver = this.receivers.get(to);
-        if (receiver) {
-          const signalPayload = {
-            to,
-            from: 'sender',
-            payload,
-          };
-          if (receiver.socket) {
-            sendWsMessage(receiver.socket, msg.type, signalPayload, msg.id);
-          } else {
-            // Buffer early signal until receiver connects to /ws/join
-            if (!this.pendingSignals.has(to)) {
-              this.pendingSignals.set(to, []);
-            }
-            if (this.pendingSignals.get(to).length >= session.maxPendingSignals) {
-              serverWs.close(1008, 'Too many pending signals');
-              return;
-            }
-            this.pendingSignals.get(to).push({
-              type: msg.type,
-              payload: signalPayload,
-              id: msg.id,
-            });
-          }
-        } else {
-          sendWsMessage(serverWs, 'error', {
-            code: ERROR_CODES.PEER_UNREACHABLE,
-            message: `Receiver ${to} is not reachable`,
-          }, msg.id);
-        }
+      case 'signal.ice':
+        relayToReceiver(this, serverWs, msg);
         break;
-      }
 
       case 'session.removeReceiver': {
         this.releaseReceiver(msg.payload.receiverId, msg.payload.reason || 'removed', true);
@@ -428,114 +397,13 @@ export class Session {
     }, msgId);
   }
 
-  async setupReceiverSocket(serverWs, sessionId, joinToken) {
-    const cancelled = this.cancelledJoins.get(joinToken);
-    if (cancelled && sessionId === this.sessionId && cancelled.expiresAt > Date.now()) {
-      this.cancelledJoins.delete(joinToken);
-      sendWsMessage(serverWs, 'peer.left', cancelled.payload);
-      closeSocket(serverWs);
-      return;
-    }
-    // Find receiver entry by joinToken
-    let matchedReceiverId = null;
-    let matchedEntry = null;
-
-    for (const [rId, entry] of this.receivers.entries()) {
-      if (entry.joinToken === joinToken) {
-        matchedReceiverId = rId;
-        matchedEntry = entry;
-        break;
-      }
-    }
-
-    if (!matchedEntry || this.sessionState !== 'ACTIVE' || sessionId !== this.sessionId) {
-      sendWsMessage(serverWs, 'error', {
-        code: ERROR_CODES.UNAUTHORIZED,
-        message: 'Invalid join token',
-      });
-      closeSocket(serverWs);
-      return;
-    }
-
-    // Link receiver socket
-    clearTimeout(matchedEntry.timer);
-    const old = matchedEntry.socket;
-    matchedEntry.socket = serverWs;
-    closeSocket(old, 1000, 'Replaced');
-    matchedEntry.state = 'WAITING_ACCEPT';
-
-    // Flush any pending signals buffered for this receiver
-    const pending = this.pendingSignals.get(matchedReceiverId);
-    if (pending && pending.length > 0) {
-      for (const p of pending) {
-        sendWsMessage(serverWs, p.type, p.payload, p.id);
-      }
-      this.pendingSignals.delete(matchedReceiverId);
-    }
-
-    const isCurrent = () => this.receivers.get(matchedReceiverId) === matchedEntry && matchedEntry.socket === serverWs;
-    serverWs.addEventListener('message', (event) => {
-      if (!isCurrent() || this.sessionState !== 'ACTIVE') return;
-      try {
-        const msg = parseAndValidateMessage(event.data);
-
-        switch (msg.type) {
-          case 'session.leave':
-            this.releaseReceiver(matchedReceiverId, msg.payload.reason);
-            closeSocket(serverWs);
-            break;
-
-          case 'ping':
-            sendWsMessage(serverWs, 'pong', {}, msg.id);
-            break;
-
-          case 'signal.offer':
-          case 'signal.answer':
-          case 'signal.ice': {
-            // Forward signal to sender
-            if (this.senderSocket) {
-              sendWsMessage(this.senderSocket, msg.type, {
-                to: 'sender',
-                from: matchedReceiverId,
-                payload: msg.payload.payload,
-              }, msg.id);
-            }
-            break;
-          }
-
-          default:
-            sendWsMessage(serverWs, 'error', {
-              code: ERROR_CODES.BAD_MESSAGE,
-              message: `Unhandled receiver message: ${msg.type}`,
-            }, msg.id);
-        }
-      } catch (err) {
-        log.warn('Failed to handle receiver message', err, {
-          sessionId: this.sessionId,
-          receiverId: matchedReceiverId,
-        });
-        sendWsMessage(serverWs, 'error', {
-          code: ERROR_CODES.BAD_MESSAGE,
-          message: err.message || 'Malformed message',
-        });
-      }
-    });
-
-    serverWs.addEventListener('close', () => {
-      if (isCurrent()) this.releaseReceiver(matchedReceiverId, 'disconnected');
-    });
+  setupReceiverSocket(serverWs, sessionId, joinToken) {
+    attachReceiver(this, serverWs, sessionId, joinToken);
   }
 
   hasActiveReceivers() {
-    for (const [, entry] of this.receivers.entries()) {
-      if (entry.socket && entry.socket.readyState === 1) {
-        return true;
-      }
-      if (entry.state === 'CONNECTING' || entry.state === 'WAITING_ACCEPT') {
-        return true;
-      }
-    }
-    return false;
+    // Reservations count until they time out or the receiver leaves.
+    return this.receivers.size > 0;
   }
 
   async handleJoiningTimeout() {
