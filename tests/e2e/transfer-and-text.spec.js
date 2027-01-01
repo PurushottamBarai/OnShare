@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { setupWorkerContext } from './test-setup.js';
+import { installTransferProbe } from '../../scripts/transfer-probe.js';
 
 test.describe('Part 4: WebRTC File Transfer & Live Text Sharing', () => {
   test.beforeEach(async ({ browser, context, request }, testInfo) => {
@@ -172,11 +173,17 @@ test.describe('Part 4: WebRTC File Transfer & Live Text Sharing', () => {
     // 2. Sender tab
     const senderContext = await browser.newContext();
     const senderPage = await senderContext.newPage();
+    await senderPage.addInitScript(installTransferProbe);
+    const metrics = [];
+    senderPage.on('console', message => {
+      const prefix = 'OnShare metrics ';
+      if (message.text().startsWith(prefix)) metrics.push(JSON.parse(message.text().slice(prefix.length)));
+    });
     await senderPage.goto('/send');
 
     // Select single file
     const fileInput = senderPage.locator('input[type="file"]');
-    const fileContent = 'A'.repeat(64 * 1024); // 64 KiB text file
+    const fileContent = 'A'.repeat(1024 * 1024);
     await fileInput.setInputFiles({
       name: 'report-2026.txt',
       mimeType: 'text/plain',
@@ -203,6 +210,10 @@ test.describe('Part 4: WebRTC File Transfer & Live Text Sharing', () => {
 
     // Sender's status updates to 100%
     await expect(senderPage.getByText('100%', { exact: true })).toBeVisible({ timeout: 15000 });
+    expect(metrics.at(-1)).toMatchObject({
+      status: 'completed', receivedMiB: 1, unconfirmedKiB: 0,
+    });
+    expect(JSON.stringify(metrics)).not.toContain('report-2026.txt');
 
     await receiverContext.close();
     await senderContext.close();

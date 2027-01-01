@@ -182,6 +182,20 @@ npm run build
 
 ---
 
+### Diagnose a slow file transfer
+
+Run `npm run diagnose:transfer` from the repository root with Playwright Chromium installed.
+It opens the live OnShare sender in a separate browser and selects a generated 32 MiB file.
+Pair with your own receiver and accept the transfer. Repeat on the same Wi-Fi and then
+on a different network using the same devices. Each test uses 32 MiB plus protocol overhead.
+Close the diagnostic window when finished.
+
+The terminal and local, Git-ignored `onshare-speed.log` show the selected WebRTC path,
+round-trip time, average receiver-confirmed throughput, and queue sizes. A relay path
+alone does not prove congestion. A persistently large browser queue means the browser
+has data waiting to go out. Unconfirmed bytes include that queue and data still awaiting
+receiver feedback. These samples cannot distinguish a congested uplink from packet loss.
+
 ## Security & Abuse Mitigation
 
 | Threat | Mitigation |

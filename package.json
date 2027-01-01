@@ -16,6 +16,7 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "test": "vitest run",
+    "diagnose:transfer": "node scripts/diagnose-transfer.js",
     "test:e2e": "playwright test"
   },
   "devDependencies": {
