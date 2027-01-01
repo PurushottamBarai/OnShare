@@ -34,6 +34,7 @@ export default function Privacy() {
         'privacyPage.p4',
         'You need no account, email or password to send or receive. Your browser keeps only small items such as your language, theme and display preferences, plus your receive code until the tab closes.'
       ),
+      extra: t('privacyPage.analyticsDescription'),
     },
     {
       title: t('privacyPage.h5', '5. Your rights.'),
@@ -58,6 +59,7 @@ export default function Privacy() {
             <section key={idx} className="space-y-3">
               <h2 className="text-h2 text-text-primary">{sec.title}</h2>
               <p>{sec.desc}</p>
+              {sec.extra && <p>{sec.extra}</p>}
               {sec.hasContactLink && (
                 <p className="pt-2">
                   <Link to="/contact" className="text-accent-primary underline hover:text-accent-hover font-semibold">

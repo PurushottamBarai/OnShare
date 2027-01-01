@@ -4,6 +4,7 @@ import { useClipboard } from '../hooks/useClipboard.js';
 import React, { useState, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
 import { SignalingClient } from '../signaling/SignalingClient.js';
 import { PeerManager } from '../webrtc/PeerManager.js';
+import { trackEvent } from '../utils/analytics.js';
 import { TextSession, MAX_TEXT_CHARACTERS } from '../text/TextSession.js';
 import { generateDeviceLabel } from '../utils/deviceLabel.js';
 import { useTranslation } from 'react-i18next';
@@ -148,6 +149,7 @@ const DashboardText = forwardRef(({ onSessionChange }, ref) => {
         iceServers: (payload.iceServers && payload.iceServers.length > 0) ? payload.iceServers : client.iceServers,
         signalingClient: client,
         onStateChange: (state, reason) => {
+          if (state === 'ACCEPTED') trackEvent('live_text_connected');
           if (!['FAILED', 'DECLINED', 'CANCELLED', 'CLOSED'].includes(state)) return;
           if (state === 'DECLINED' || state === 'CANCELLED') setPeerNotice(state.toLowerCase());
           if (state === 'FAILED') setCodeError(reason || 'Connection failed. Please try again.');

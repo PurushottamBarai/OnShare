@@ -1,4 +1,5 @@
 import { formatBytes } from '../utils/formatBytes.js';
+import { trackEvent } from '../utils/analytics.js';
 import { BroadcastToggle, SharingControls } from './SharingControls.jsx';
 import { useSharingControls } from '../hooks/useSharingControls.js';
 import React, { useState, useEffect, useRef } from 'react';
@@ -60,10 +61,14 @@ export default function DashboardSend({ onSessionChange }) {
     setNotices(prev => [...prev.filter(item => item.id !== id), { id, reason }].slice(-10));
   };
 
-  const releasePeer = (id, flushNotice = false) => {
+  const releasePeer = (id, reason, flushNotice = false) => {
     offersRef.current.delete(id);
-    senderPipelinesRef.current.get(id)?.cancel(false);
-    senderPipelinesRef.current.delete(id);
+    const pipeline = senderPipelinesRef.current.get(id);
+    if (pipeline) {
+      senderPipelinesRef.current.delete(id);
+      pipeline.cancel(false);
+      trackEvent(reason === 'cancelled' ? 'transfer_cancelled' : 'transfer_failed');
+    }
     peerManagersRef.current.get(id)?.close(flushNotice);
     peerManagersRef.current.delete(id);
   };
@@ -117,7 +122,7 @@ export default function DashboardSend({ onSessionChange }) {
               setCodeError(`Receiver (${receiverId.slice(-4)}): ${reason || 'Connection closed.'} Retry by sending again.`);
               client.removeReceiver(receiverId, 'failed');
             }
-            releasePeer(receiverId);
+            releasePeer(receiverId, state.toLowerCase());
             setReceivers(prev => prev.filter(r => r.id !== receiverId || r.status === 'done'));
             return;
           }
@@ -139,8 +144,10 @@ export default function DashboardSend({ onSessionChange }) {
                   } : item));
                 },
                 onComplete: () => {
-                  pm.setState('DONE');
+                  if (senderPipelinesRef.current.get(receiverId) !== pipeline) return;
                   senderPipelinesRef.current.delete(receiverId);
+                  trackEvent('transfer_completed');
+                  pm.setState('DONE');
                   offersRef.current.delete(receiverId);
                   setReceivers(curr => curr.map(item => item.id === receiverId ? {
                     ...item,
@@ -153,6 +160,7 @@ export default function DashboardSend({ onSessionChange }) {
                 onError: err => pm.setState('FAILED', err?.message || 'Transfer failed.'),
               });
               senderPipelinesRef.current.set(receiverId, pipeline);
+              trackEvent('transfer_started');
               pipeline.start();
             }
           }
@@ -187,7 +195,7 @@ export default function DashboardSend({ onSessionChange }) {
       } else if (senderPipelinesRef.current.has(payload.peerId) || payload.reason === 'timeout') {
         setCodeError('Receiver disconnected. Please send again.');
       }
-      releasePeer(payload.peerId);
+      releasePeer(payload.peerId, payload.reason);
       setReceivers(prev => prev.filter(r => r.id !== payload.peerId || r.status === 'done'));
     });
 
@@ -201,7 +209,10 @@ export default function DashboardSend({ onSessionChange }) {
     const peers = peerManagersRef.current;
     const offers = offersRef.current;
     return () => {
-      pipelines.forEach(p => p.cancel());
+      pipelines.forEach(p => {
+        p.cancel();
+        trackEvent('transfer_cancelled');
+      });
       peers.forEach(pm => pm.close());
       pipelines.clear();
       peers.clear();
@@ -305,7 +316,7 @@ export default function DashboardSend({ onSessionChange }) {
       signalingRef.current?.removeReceiver(receiverId, 'cancelled');
       peerManagersRef.current.get(receiverId)?.notifyTransferEnd('cancel');
     }
-    releasePeer(receiverId, pending);
+    releasePeer(receiverId, 'cancelled', pending);
     setReceivers(prev => prev.filter(r => r.id !== receiverId));
   };
 

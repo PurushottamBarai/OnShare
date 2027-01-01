@@ -185,6 +185,7 @@
     "p3": "Peer-to-peer connections let the people you connect with see your public IP address. If a direct link fails, an encrypted relay forwards your data and cannot read it. We keep only a hashed IP, and only to prevent abuse.",
     "h4": "4. No account, and limited storage.",
     "p4": "You need no account, email or password to send or receive. Your browser keeps only small items such as your language, theme and display preferences, plus your receive code until the tab closes.",
+    "analyticsDescription": "We use Google Analytics to measure page visits, file transfer starts, completions, failures and cancellations, and Live Text connections. We do not include file names, file contents, shared text or pairing codes in these events.",
     "h5": "5. Your rights.",
     "p5": "You can ask to access, correct or delete personal data we hold, such as form messages, or withdraw consent at any time through the Contact page. OnShare is designed to align with the GDPR and India's DPDP Act."
   },

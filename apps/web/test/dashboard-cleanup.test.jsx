@@ -79,6 +79,8 @@ it.each(['files', 'text'])('starts a fresh %s session after expiration without a
 });
 
 it('stops an accepted transfer on peer cancellation, releases the slot and ends a late-created session', () => {
+  const gtag = vi.fn();
+  vi.stubGlobal('gtag', gtag);
   const connect = vi.spyOn(SignalingClient.prototype, 'connectSender').mockImplementation(() => {});
   const end = vi.spyOn(SignalingClient.prototype, 'endSession');
   const remove = vi.spyOn(SignalingClient.prototype, 'removeReceiver');
@@ -117,7 +119,57 @@ it('stops an accepted transfer on peer cancellation, releases the slot and ends 
     expect(container.textContent).not.toContain('Receiver (ther)0%');
     unmount();
     expect(end).toHaveBeenCalled();
+    expect(gtag.mock.calls).toEqual([['event', 'transfer_started'], ['event', 'transfer_cancelled']]);
   } finally {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});
+
+it.each(['files', 'text'])('counts accepted %s connections once per recipient without sharing content', mode => {
+  const gtag = vi.fn();
+  vi.stubGlobal('gtag', gtag);
+  const connect = vi.spyOn(SignalingClient.prototype, 'connectSender').mockImplementation(() => {});
+  const init = vi.spyOn(PeerManager.prototype, 'init').mockImplementation(function (manifest) {
+    this.manifestToSend = manifest;
+    this.controlChannel = Object.assign(new EventTarget(), { readyState: 'open', close: vi.fn(), send: vi.fn() });
+    this.setupControlChannel(this.controlChannel, manifest);
+  });
+  const start = vi.spyOn(SenderPipeline.prototype, 'start').mockImplementation(() => {});
+  const { container, unmount } = render(mode === 'files' ? <DashboardSend /> : <DashboardText />);
+  try {
+    if (mode === 'files') {
+      fireEvent.change(container.querySelector('input[type="file"]'), { target: { files: [new File(['private'], 'secret')] } });
+    } else {
+      fireEvent.change(container.querySelector('textarea'), { target: { value: 'private' } });
+    }
+    fireEvent.change(container.querySelector('input[maxlength="6"]'), { target: { value: '123456' } });
+    fireEvent.submit(container.querySelector('form'));
+    const client = connect.mock.instances[0];
+    for (const receiverId of ['first', 'second']) {
+      act(() => client.emit('session.receiverMatched', { receiverId }));
+      const pm = init.mock.instances.at(-1);
+      const accept = { data: JSON.stringify({ type: 'accept', transferId: pm.manifestToSend.transferId }) };
+      act(() => {
+        pm.controlChannel.onmessage(accept);
+        pm.controlChannel.onmessage(accept);
+      });
+    }
+    if (mode === 'files') {
+      act(() => {
+        start.mock.instances[0].onComplete();
+        client.emit('peer.left', { peerId: 'first' });
+        start.mock.instances[1].onError(new Error('private'));
+        client.emit('peer.left', { peerId: 'second', reason: 'failed' });
+      });
+    }
+    const names = mode === 'files'
+      ? ['transfer_started', 'transfer_started', 'transfer_completed', 'transfer_failed']
+      : ['live_text_connected', 'live_text_connected'];
+    expect(gtag.mock.calls).toEqual(names.map(name => ['event', name]));
+  } finally {
+    unmount();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   }
 });
