@@ -182,6 +182,15 @@ npm run build
 
 ---
 
+### Compare transfer performance locally
+
+Run `node apps/web/scripts/compare-throughput.mjs` to compare single and parallel WebRTC
+transfers in headless Chromium. Add `--chunks` to compare 64, 16 and 4 KiB payloads.
+Both modes send 4 MiB of generated data through the actual file pipelines and check
+every received byte in memory. The delay field is the Chromium network emulation
+setting in milliseconds. Results exclude connection setup and disk I/O. They measure
+local behavior under emulation and cannot identify a remote user's network route.
+
 ### Diagnose a slow file transfer
 
 Run `npm run diagnose:transfer` from the repository root with Playwright Chromium installed.
