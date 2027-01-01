@@ -20,6 +20,32 @@ function createLargeFile(size) {
 }
 
 describe('SenderPipeline large-file stress', () => {
+  it('reads bundled media in blocks and preserves mixed binary and compressed text', async () => {
+    const media = new Uint8Array(2 * 1024 * 1024);
+    for (let i = 0; i < media.length; i += 65536) crypto.getRandomValues(media.subarray(i, i + 65536));
+    const file = {
+      name: 'video.bin', size: media.length,
+      slice: vi.fn((start, end) => ({ arrayBuffer: async () => media.slice(start, end).buffer })),
+    };
+    const files = [file, createLargeFile(0), { ...createLargeFile(70000), name: 'notes.txt',
+      slice: (start, end) => ({ arrayBuffer: async () => new Uint8Array(end - start).fill(65).buffer }),
+    }];
+    const archive = new Uint8Array(wireSize(files));
+    let sent = 0;
+    const dataChannel = { bufferedAmount: 0, send(frame) {
+      sent += frame.length;
+      const { offset, payload } = decodeFrame(frame);
+      archive.set(payload, offset);
+    } };
+    await new SenderPipeline({ files, dataChannel, allowDeflate: true }).streamMultiFileZip(files);
+    const entries = unzipSync(archive);
+    expect(file.slice).toHaveBeenCalledTimes(2);
+    expect(sent).toBeLessThan(media.length + 4096);
+    expect(Buffer.from(entries['video.bin']).equals(media)).toBe(true);
+    expect(entries['large-stress.bin']).toHaveLength(0);
+    expect(Buffer.from(entries['notes.txt']).equals(Buffer.alloc(70000, 65))).toBe(true);
+  });
+
   it('preserves every file when generated, sanitized and case-insensitive ZIP names collide', async () => {
     const files = ['a.txt', 'a.txt', 'a (1).txt', 'A.TXT', 'a?.txt', 'a*.txt'].map(
       (name, i) => ({ ...createLargeFile(i + 1), name })

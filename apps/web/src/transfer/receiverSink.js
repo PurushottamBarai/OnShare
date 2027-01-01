@@ -152,9 +152,9 @@ export class ReceiverSink {
     if (this.isCancelled || this.isCompleted) return;
     try {
       if (!this.startTime) this.startTime = Date.now();
-      const { offset, flags, isFinal, payload } = decodeFrame(rawData);
+      const { offset, isFinal, payload } = decodeFrame(rawData);
       const next = offset + payload.byteLength;
-      if (this.finalReceived || flags > 1 || offset !== this.totalBytesReceived ||
+      if (this.finalReceived || offset !== this.totalBytesReceived ||
           (!payload.byteLength && !isFinal) || next > this.totalBytesExpected ||
           isFinal !== (next === this.totalBytesExpected)) {
         throw new Error('Invalid file offset or length');

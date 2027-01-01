@@ -132,6 +132,7 @@ export default function DashboardSend({ onSessionChange }) {
                 dataChannel: pm.dataChannel,
                 controlChannel: pm.controlChannel,
                 files: offer.snapshot,
+                allowDeflate: pm.allowDeflate,
                 transferId: offer.manifest.transferId,
                 onProgress: (p) => {
                   setReceivers(curr => curr.map(item => item.id === receiverId ? {

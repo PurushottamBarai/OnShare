@@ -57,7 +57,8 @@ export function wireSize(files) {
 }
 
 export class SenderPipeline {
-  constructor({ dataChannel, controlChannel, files, transferId, onProgress, onComplete, onError }) {
+  constructor({ dataChannel, controlChannel, files, transferId, allowDeflate = false, onProgress, onComplete, onError }) {
+    this.allowDeflate = allowDeflate;
     this.dataChannel = dataChannel;
     this.controlChannel = controlChannel;
     this.files = Object.freeze([...(files || [])]);
@@ -179,14 +180,16 @@ export class SenderPipeline {
     if (offset !== this.totalBytesSent || next > this.totalBytesTarget || isFinal !== (next === this.totalBytesTarget)) {
       throw new Error('Unexpected outgoing frame length');
     }
-    await this.waitForAck(() => next - this.receiverAcknowledgedBytes <= transfer.maxUnacknowledgedBytes);
+    if (next - this.receiverAcknowledgedBytes > transfer.maxUnacknowledgedBytes) {
+      await this.waitForAck(() => next - this.receiverAcknowledgedBytes <= transfer.maxUnacknowledgedBytes);
+    }
     if (this.dataChannel.bufferedAmount > transfer.bufferHighWaterMark) {
       await this.waitForBufferDrain();
     }
 
     if (this.isCancelled) throw new Error('Transfer cancelled');
 
-    const frame = encodeFrame(payload, offset, isFinal);
+    const frame = encodeFrame(payload, offset, isFinal, this.allowDeflate);
     this.totalBytesSent = next;
     this.finalQueued = isFinal;
     this.dataChannel.send(frame);
@@ -252,35 +255,38 @@ export class SenderPipeline {
     }
   }
 
-  async streamSingleFile(file) {
-    const fileSize = file.size;
-
-    if (fileSize === 0) {
-      await this.sendFrame(new Uint8Array(0), 0, true);
-      return;
-    }
-
-    let fileOffset = 0;
-
-    while (fileOffset < fileSize) {
+  async *readBlocks(file) {
+    // Overlap one bounded read with the current send. A pending read may
+    // finish after cancellation, so capture its failure until it is consumed.
+    const read = async start => {
+      const end = Math.min(start + transfer.blockReadSize, file.size);
+      const bytes = new Uint8Array(await file.slice(start, end).arrayBuffer());
+      if (bytes.length !== end - start) throw new Error('Incomplete file read');
+      return { bytes, end };
+    };
+    let pending = read(0);
+    while (pending) {
+      const block = await pending;
       if (this.isCancelled) return;
-      const blockEnd = Math.min(fileOffset + transfer.blockReadSize, fileSize);
-      const slice = file.slice(fileOffset, blockEnd);
-      const buffer = await slice.arrayBuffer();
-      if (buffer.byteLength !== blockEnd - fileOffset) throw new Error('Incomplete file read');
-      const blockBytes = new Uint8Array(buffer);
+      if ('error' in block) throw block.error;
+      const final = block.end === file.size;
+      pending = final ? null : read(block.end).catch(error => ({ error }));
+      yield { bytes: block.bytes, final };
+    }
+  }
 
-      let innerOffset = 0;
-      while (innerOffset < blockBytes.byteLength) {
-        if (this.isCancelled) return;
-        const chunkEnd = Math.min(innerOffset + DEFAULT_CHUNK_SIZE, blockBytes.byteLength);
-        const chunkPayload = blockBytes.subarray(innerOffset, chunkEnd);
-        const isFinal = (fileOffset + chunkEnd) >= fileSize;
+  async streamSingleFile(file) {
+    if (!file.size) return this.sendFrame(new Uint8Array(0), 0, true);
+    for await (const { bytes, final } of this.readBlocks(file)) {
+      await this.sendBlock(bytes, final);
+    }
+  }
 
-        await this.sendFrame(chunkPayload, fileOffset + innerOffset, isFinal);
-        innerOffset = chunkEnd;
-      }
-      fileOffset = blockEnd;
+  async sendBlock(bytes, final) {
+    for (let offset = 0; offset < bytes.length; offset += DEFAULT_CHUNK_SIZE) {
+      if (this.isCancelled) return;
+      const part = bytes.subarray(offset, offset + DEFAULT_CHUNK_SIZE);
+      await this.sendFrame(part, this.totalBytesSent, final && offset + part.length === bytes.length);
     }
   }
 
@@ -296,10 +302,7 @@ export class SenderPipeline {
     const drain = async () => {
       if (failure) throw failure;
       for (const { chunk, final } of output) {
-        for (let offset = 0; offset < chunk.length; offset += DEFAULT_CHUNK_SIZE) {
-          const part = chunk.subarray(offset, offset + DEFAULT_CHUNK_SIZE);
-          await this.sendFrame(part, this.totalBytesSent, Boolean(final && offset + part.length === chunk.length));
-        }
+        await this.sendBlock(chunk, Boolean(final));
       }
       output.length = 0;
     };
@@ -309,17 +312,11 @@ export class SenderPipeline {
         const entry = new ZipPassThrough(sanitizedName);
         zip.add(entry);
         await drain();
-        let offset = 0;
-        do {
-          if (this.isCancelled) return;
-          const end = Math.min(offset + DEFAULT_CHUNK_SIZE, file.size);
-          const bytes = new Uint8Array(await file.slice(offset, end).arrayBuffer());
-          if (this.isCancelled) return;
-          if (bytes.length !== end - offset) throw new Error('Incomplete ZIP entry read');
-          entry.push(bytes, end === file.size);
+        for await (const { bytes, final } of this.readBlocks(file)) {
+          entry.push(bytes, final);
           await drain();
-          offset = end;
-        } while (offset < file.size);
+          if (this.isCancelled) return;
+        }
       }
       if (!this.isCancelled) {
         zip.end();

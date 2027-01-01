@@ -213,6 +213,8 @@ test.describe('Part 4: WebRTC File Transfer & Live Text Sharing', () => {
     expect(metrics.at(-1)).toMatchObject({
       status: 'completed', receivedMiB: 1, unconfirmedKiB: 0,
     });
+    expect(metrics.at(-1).frameBytes).toBeLessThan(fileContent.length / 10);
+    console.info('1 MiB repeated text, data channel bytes:', metrics.at(-1).frameBytes);
     expect(JSON.stringify(metrics)).not.toContain('report-2026.txt');
 
     await receiverContext.close();

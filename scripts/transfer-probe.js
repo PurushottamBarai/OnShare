@@ -12,11 +12,13 @@ export function installTransferProbe() {
     if (channel.label === 'data') {
       peer.data = channel;
       peer.sent = 0;
+      peer.wireBytes = 0;
       const send = channel.send.bind(channel);
       channel.send = frame => {
         send(frame);
         // The data channel carries a 12-byte frame header before each payload.
-        peer.sent += frame.byteLength - 12;
+        peer.wireBytes += frame.byteLength;
+        peer.sent += (frame[0] & 2) ? (frame[1] * 256 + frame[2] + 1) : frame.byteLength - 12;
       };
     }
     if (channel.label !== 'control') return channel;
@@ -31,6 +33,7 @@ export function installTransferProbe() {
         peer: peer.number, status, ...route,
         seconds: +seconds.toFixed(2),
         receivedMiB: +mib.toFixed(2),
+        frameBytes: peer.wireBytes,
         averageMiBs: seconds > 0 ? +(mib / seconds).toFixed(2) : 0,
         queuedKiB: Math.round((peer.data?.bufferedAmount ?? 0) / 1024),
         unconfirmedKiB: Math.round((peer.sent - acknowledged) / 1024),

@@ -605,6 +605,7 @@ export class PeerManager {
         } else if (data.type === 'accept') {
           if (this.role !== 'sender' || this.state !== 'WAITING_ACCEPT' ||
               data.transferId !== this.manifestToSend?.transferId) return;
+          this.allowDeflate = data.frameCompression === 'deflate-v1';
           this.clearNegotiationTimer();
           this.clearManifestRetryTimer();
           this.clearManifestRequestTimer();
@@ -731,7 +732,10 @@ export class PeerManager {
     const channel = this.receivedMode === 'text' ? this.textChannel : this.dataChannel;
     if (this.controlChannel?.readyState === 'open' && channel?.readyState === 'open') {
       try {
-        this.controlChannel.send(JSON.stringify({ type: 'accept', transferId: this.receivedTransferId }));
+        this.controlChannel.send(JSON.stringify({
+          type: 'accept', transferId: this.receivedTransferId,
+          frameCompression: this.receivedMode === 'files' ? 'deflate-v1' : undefined,
+        }));
         this.setState('ACCEPTED');
         return true;
       } catch (err) {
